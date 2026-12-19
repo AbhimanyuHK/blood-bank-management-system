@@ -513,61 +513,20 @@ Exact request fields, scopes, status codes, and clinical workflow requirements a
 - ERP clients use OAuth 2.0 client credentials or approved equivalent, tied to one organization and explicit scopes.
 - Show API secrets once; store only hashes or managed secret references. Support rotation and revocation.
 
-## 11. Prisma and JavaScript implementation
+## 11. Raw SQL and JavaScript database implementation
 
-- Generate Prisma Client for JavaScript. Application source files remain .js or .mjs.
-- Prisma schema is not TypeScript; no TypeScript application source is introduced.
-- Validate all API inputs with Zod. ORM constraints do not replace request validation.
-- Use Prisma interactive transactions for multi-record business operations.
-- Use parameterized raw SQL inside transactions for MySQL row locks where required. Never concatenate untrusted input.
-- Review generated migrations and add SQL constraints/indexes where needed.
-- Use reviewed, versioned migrations in production; do not use db push as the production migration strategy.
-- Separate runtime, migration, and reporting database credentials with least privilege.
+The database schema and database objects are managed only through version-controlled MySQL SQL scripts. The backend accesses MySQL through the `mysql2` driver; no ORM or ORM-managed migration framework is used.
 
-Suggested backend structure:
-
-    src/
-      app.js
-      server.js
-      config/
-      middleware/
-        authenticate.js
-        authorize.js
-        validate.js
-        error-handler.js
-        request-context.js
-      modules/
-        identity/
-        organizations/
-        donors/
-        appointments/
-        donations/
-        laboratory/
-        components/
-        inventory/
-        requests/
-        distribution/
-        integrations/
-        notifications/
-        audit/
-        reporting/
-      jobs/
-        outbox.worker.js
-        notification.worker.js
-        webhook.worker.js
-      shared/
-        errors/
-        constants/
-        utils/
-      prisma/
-        schema.prisma
-        migrations/
-    tests/
-      unit/
-      integration/
-      e2e/
-
-Each module owns routes, controllers, services, repositories, and Zod schemas as appropriate. Keep business rules in services/domain functions, not controllers.
+- Keep the database bootstrap at `database/00_create_database.sql`.
+- Store ordered schema migrations in `database/migrations/`.
+- Store procedures, functions, triggers, views, and seed data in their dedicated `database/` subdirectories.
+- Use a `mysql2` connection pool configured from environment variables.
+- Repositories contain parameterized SQL statements; services enforce business rules and own transaction boundaries.
+- For multi-statement DML operations, acquire a connection, begin a transaction, execute statements, commit on success, roll back on failure, and always release the connection.
+- Use `SELECT ... FOR UPDATE`, unique constraints, and transactional checks for stock reservation and issue.
+- Bind all values as parameters. Allow-list dynamic identifiers such as sort columns; never concatenate untrusted input into SQL.
+- Track applied migration versions and checksums in `schema_migrations`. Applied migration files are immutable.
+- MySQL DDL may implicitly commit. Design and test DDL migrations accordingly and use backups/forward-repair scripts where required.
 
 ## 12. Background jobs and event delivery
 
@@ -646,7 +605,7 @@ Release acceptance:
 ## 15. Implementation sequence
 
 1. Resolve operating model, clinical, privacy, and approval decisions.
-2. Create Prisma schema and MySQL migrations for identity and organizations.
+2. Create reviewed raw MySQL migrations for identity and organizations.
 3. Implement authentication, memberships, roles, and permission middleware.
 4. Implement donor profiles, consent, appointment slots, and booking.
 5. Implement collection, unit identifiers, samples, and laboratory records.
@@ -672,6 +631,6 @@ Release acceptance:
 
 ## 17. Conclusion
 
-This LLD provides the implementation blueprint for BBMS using JavaScript, Next.js, Express.js, MySQL, and Prisma. It separates public, hospital, and blood bank responsibilities; models donation and component traceability; and makes stock reservation and issue transactional and auditable.
+This LLD provides the implementation blueprint for BBMS using JavaScript, Next.js, Express.js, and MySQL with raw SQL scripts. It separates public, hospital, and blood bank responsibilities; models donation and component traceability; and makes stock reservation and issue transactional and auditable.
 
-Clinical rules and unresolved operating policies remain subject to expert approval. The next implementation artifact should be the reviewed MySQL/Prisma schema and migration set derived from this design.
+Clinical rules and unresolved operating policies remain subject to expert approval. The next implementation artifact should be the reviewed MySQL SQL migration set derived from this design.
