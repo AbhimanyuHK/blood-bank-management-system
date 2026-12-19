@@ -115,7 +115,7 @@ A person must not approve their own high-risk action where policy requires dual 
 
 ## 4.1 SQL script and JavaScript database access
 
-The database is managed exclusively through raw MySQL SQL scripts. Do not use Prisma, Sequelize, TypeORM, Knex migrations, or another ORM/schema migration framework.
+The database is managed exclusively through raw MySQL SQL scripts. Do not introduce an ORM or ORM-managed schema migration framework.
 
 - `database/00_create_database.sql` creates the `blood_bank` database and remains the first setup script.
 - Ordered schema changes live under `database/migrations/` using names such as `V001__identity_and_access.sql`.
