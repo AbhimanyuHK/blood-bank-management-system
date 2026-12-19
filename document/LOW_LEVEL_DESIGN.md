@@ -7,7 +7,7 @@
 | Status | Proposed implementation design; domain review required |
 | Language | JavaScript only; no TypeScript |
 | Frontend / backend | Next.js / Node.js + Express.js |
-| Database / ORM | MySQL 8.0+ InnoDB / Prisma for JavaScript |
+| Database access | MySQL 8.0+ InnoDB / raw SQL scripts with `mysql2` |
 | API | REST with OpenAPI |
 | Validation / cache | Zod / Redis |
 
@@ -50,7 +50,7 @@ Principles:
 | audit | Append-only audit events |
 | reporting | Operational read models and reports |
 
-Request flow: Express middleware → authentication → organization/branch authorization → Zod validation → controller → application service → repository/Prisma → MySQL transaction → audit/outbox event → response. Controllers must not contain business rules. External HTTP calls must not run inside database transactions.
+Request flow: Express middleware → authentication → organization/branch authorization → Zod validation → controller → application service → SQL repository (`mysql2`) → MySQL transaction → audit/outbox event → response. Controllers must not contain business rules. External HTTP calls must not run inside database transactions.
 
 ## 3. Tenancy, users, and access control
 
@@ -112,6 +112,21 @@ A person must not approve their own high-risk action where policy requires dual 
 - Soft delete only where retention policy permits. Clinical, inventory, request, issue, and audit records should normally be voided/status-transitioned, not physically deleted.
 - Use RESTRICT for historical/business foreign keys. CASCADE only for safe dependent configuration mappings.
 - Deactivate users, organizations, memberships, and catalog records instead of deleting them.
+
+## 4.1 SQL script and JavaScript database access
+
+The database is managed exclusively through raw MySQL SQL scripts. Do not use Prisma, Sequelize, TypeORM, Knex migrations, or another ORM/schema migration framework.
+
+- `database/00_create_database.sql` creates the `blood_bank` database and remains the first setup script.
+- Ordered schema changes live under `database/migrations/` using names such as `V001__identity_and_access.sql`.
+- Stored procedures, functions, triggers, views, and seed/reference data live in their dedicated `database/` subdirectories.
+- The backend uses the `mysql2` package with a connection pool and parameterized queries.
+- Repositories own SQL statements; services own business rules and transaction boundaries.
+- Use `pool.getConnection()`, `beginTransaction()`, `commit()`, and `rollback()` for multi-statement operations. Always release connections in `finally` blocks.
+- Use `SELECT ... FOR UPDATE` and unique constraints for reservation/issue concurrency controls.
+- Never concatenate untrusted values into SQL. Bind values as parameters; allow-list dynamic identifiers such as sort columns.
+- Record applied migration versions in `schema_migrations`. Do not edit a migration after it has been applied to a shared environment; create a new forward migration instead.
+- MySQL DDL can implicitly commit. Do not assume a multi-statement DDL migration can always be rolled back as one transaction; use pre-deployment backups and tested forward-repair scripts.
 
 ## 5. Entity relationship overview
 
@@ -382,7 +397,7 @@ Clients cannot set arbitrary statuses. Services validate transitions and append 
 MySQL transaction and row-locking controls are mandatory. Redis locks alone are insufficient.
 
 ### 9.1 Reserve components
-Within one short Prisma interactive transaction:
+Within one short raw SQL interactive transaction:
 1. Lock the request item and candidate component rows using parameterized SELECT ... FOR UPDATE.
 2. Verify request state and outstanding quantity.
 3. Re-check component ownership, branch, release status, expiry, recall/quarantine state, and approved allocation criteria.
