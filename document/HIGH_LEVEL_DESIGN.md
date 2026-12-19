@@ -8,7 +8,7 @@
 | Frontend | Next.js |
 | Backend | Node.js + Express.js |
 | Database | MySQL 8.0+ with InnoDB |
-| ORM | Prisma (JavaScript) |
+| Database access | Version-controlled raw MySQL SQL scripts; `mysql2` driver from JavaScript |
 | API | REST + OpenAPI / Swagger |
 | Validation | Zod |
 | Authentication | JWT access tokens + securely managed refresh tokens |
@@ -143,6 +143,56 @@ flowchart TB
 
 The portals may share one Next.js codebase and reusable components. The backend must enforce authorization on every protected operation; hiding a frontend screen is not a security control.
 
+## 4.1 Recommended repository structure
+
+The repository will use a SQL-first layout. Keep database objects in readable, version-controlled SQL files. The current `database/00_create_database.sql` remains the database bootstrap script; subsequent schema changes are added as ordered migration files. Do not introduce raw SQL, another ORM, schema generators, or ORM migration tooling.
+
+```text
+blood-bank-management-system/
+├── document/
+│   ├── HIGH_LEVEL_DESIGN.md
+│   ├── LOW_LEVEL_DESIGN.md
+│   ├── DATABASE_ER_DIAGRAM.md
+│   ├── ROLE_PERMISSION_MATRIX.md
+│   └── API_SPECIFICATION.md
+├── database/
+│   ├── 00_create_database.sql
+│   ├── migrations/
+│   │   ├── V001__identity_and_access.sql
+│   │   ├── V002__organizations_and_facilities.sql
+│   │   ├── V003__donors_and_appointments.sql
+│   │   ├── V004__donations_and_collection.sql
+│   │   ├── V005__laboratory_and_components.sql
+│   │   ├── V006__inventory_and_reservations.sql
+│   │   ├── V007__blood_requests.sql
+│   │   ├── V008__issue_and_distribution.sql
+│   │   └── V009__integrations_audit_and_notifications.sql
+│   ├── procedures/
+│   ├── functions/
+│   ├── triggers/
+│   ├── views/
+│   └── seed/
+├── backend/
+│   ├── src/
+│   │   ├── config/
+│   │   ├── database/       # mysql2 pool and SQL repositories
+│   │   ├── modules/
+│   │   ├── middleware/
+│   │   ├── jobs/
+│   │   └── app.js
+│   ├── tests/
+│   └── package.json
+├── frontend/
+│   ├── app/
+│   ├── components/
+│   └── package.json
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+This is the target structure, not a claim that all application folders or migration files already exist. Create migration files in dependency order as the schema is designed and reviewed. Keep each migration immutable after it has been applied; add a new migration to correct or extend the schema. Track applied migrations in a small `schema_migrations` table maintained by a JavaScript migration runner or documented deployment process. Use explicit transactions where MySQL DDL behavior permits; MySQL DDL may implicitly commit, so migration scripts must be designed and tested accordingly.
+
 ## 5. Functional modules
 
 1. **Identity and access management:** registration, authentication, password recovery, sessions, roles, permissions, organization memberships, branch assignments, and privileged-user MFA.
@@ -193,7 +243,7 @@ Other controlled outcomes include transfer, recall, expiry, discard, and adjustm
 
 ## 7. High-level data architecture
 
-MySQL is the relational system of record. The following are logical entity/table candidates, not the final physical schema.
+MySQL is the relational system of record. Database structure is implemented only through reviewed, version-controlled SQL scripts. The following are logical entity/table candidates, not the final physical schema.
 
 | Domain | Initial table candidates |
 |---|---|
@@ -229,7 +279,7 @@ MySQL is the relational system of record. The following are logical entity/table
 - Store timestamps consistently in UTC and convert for display using the organization's timezone.
 - Use appropriate decimal types for measured quantities; avoid floating-point types for exact quantities.
 - Manage schema changes with version-controlled migrations.
-- Use parameterized queries through Prisma and least-privilege database accounts.
+- Use parameterized SQL queries through the `mysql2` driver and least-privilege database accounts.
 
 Redis is only a supporting cache; it is not authoritative for inventory or request state.
 
@@ -329,7 +379,7 @@ Production secrets and credentials must be managed outside the Git repository. B
 ### Confirmed
 - JavaScript only; no TypeScript.
 - Next.js frontend; Node.js and Express.js backend.
-- MySQL 8.0+ with InnoDB; Prisma using JavaScript.
+- MySQL 8.0+ with InnoDB; version-controlled raw SQL scripts and the `mysql2` JavaScript driver.
 - REST APIs documented with OpenAPI.
 - Modular monolith initially.
 - Public, blood bank, and hospital portal experiences.
