@@ -117,7 +117,8 @@ A person must not approve their own high-risk action where policy requires dual 
 
 The database is managed exclusively through raw MySQL SQL scripts. Do not introduce an ORM or ORM-managed schema migration framework.
 
-- `database/00_create_database.sql` creates the `blood_bank` database and remains the first setup script.
+- `database/00_create_database.sql` creates the `blood_bank` database and `schema_migrations` ledger; it remains the first setup script.
+- `V001__identity_and_access.sql` creates the first identity/access tables and seeds role and permission catalogues. It does not assign permissions to roles; grants require approval of the role/permission matrix.
 - Ordered schema changes live under `database/migrations/` using names such as `V001__identity_and_access.sql`.
 - Stored procedures, functions, triggers, views, and seed/reference data live in their dedicated `database/` subdirectories.
 - The backend uses the `mysql2` package with a connection pool and parameterized queries.
@@ -182,7 +183,7 @@ All tables below use InnoDB. Unless stated otherwise, include BIGINT UNSIGNED pr
 - Enforce one active membership per user/organization using application logic and an appropriate unique-key strategy.
 
 **user_role_assignments**
-- id PK; user_id FK users; role_id FK roles; organization_id FK organizations nullable; branch_id FK blood_bank_branches nullable; assigned_by_user_id FK users; created_at; revoked_at nullable.
+- id PK; user_id FK users; role_id FK roles; organization_id FK organizations nullable; assigned_by_user_id FK users; created_at; revoked_at nullable. `branch_id` and its foreign key are added in V002 after `blood_bank_branches` is created. The service validates that platform roles have no organization scope and organization roles have a matching organization membership; branch ownership is checked after V002.
 - Platform roles have no organization. Organization roles require an organization. Validate branch ownership.
 
 **blood_banks**
@@ -605,7 +606,7 @@ Release acceptance:
 ## 15. Implementation sequence
 
 1. Resolve operating model, clinical, privacy, and approval decisions.
-2. Create reviewed raw MySQL migrations for identity and organizations.
+2. Apply and verify `V001__identity_and_access.sql`; then implement V002 for organization profiles and facilities, including branch-scoped role assignment foreign keys.
 3. Implement authentication, memberships, roles, and permission middleware.
 4. Implement donor profiles, consent, appointment slots, and booking.
 5. Implement collection, unit identifiers, samples, and laboratory records.
