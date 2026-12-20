@@ -21,7 +21,12 @@ erDiagram
     USERS ||--o| DONORS : may_have
     DONORS ||--o{ DONOR_CONSENTS : grants
     DONORS ||--o{ DONOR_APPOINTMENTS : books
+    BLOOD_BANK_BRANCHES ||--o{ DONOR_APPOINTMENT_SLOTS : offers
+    DONOR_APPOINTMENT_SLOTS ||--o{ DONOR_APPOINTMENTS : schedules
     BLOOD_BANK_BRANCHES ||--o{ DONOR_APPOINTMENTS : hosts
+    DONORS ||--o{ DONOR_ASSESSMENTS : assessed
+    DONOR_APPOINTMENTS o|--o{ DONOR_ASSESSMENTS : may_reference
+    USERS ||--o{ DONOR_CONSENTS : captures
     DONORS ||--o{ DONATIONS : makes
     DONATIONS ||--o{ COLLECTED_UNITS : yields
     COLLECTED_UNITS ||--o{ LAB_SAMPLES : sampled
@@ -125,9 +130,10 @@ A request may contain multiple independently fulfillable items and may be partia
 
 - V001 creates the identity and access tables listed in the status note above and seeds the 14 built-in platform/organization role records plus the permission catalogue.
 - V002 creates blood_banks, blood_bank_branches, hospitals, and hospital_departments; it adds nullable branch_id to user_role_assignments.
+- V003 creates donors, donor_consents, donor_appointment_slots, donor_appointments, and donor_assessments.
 - V001 intentionally does not populate `role_permissions`; permission grants remain pending formal approval of the role/permission matrix.
 - The V002 composite foreign key on (branch_id, organization_id) guarantees that a selected branch belongs to the role assignment's organization. The application must additionally validate organization type and role compatibility.
-- Entities beyond the V002 organization/facility scope remain logical design targets and are not yet created by SQL migrations.
+- Entities beyond the V003 donor and appointment scope remain logical design targets and are not yet created by SQL migrations.
 
 ## 7. MySQL implementation notes
 
