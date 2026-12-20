@@ -203,20 +203,28 @@ All tables below use InnoDB. Unless stated otherwise, include BIGINT UNSIGNED pr
 ### 6.2 Donors and appointments
 
 **donors**
-- id PK; public_id unique; user_id FK users UNIQUE; date_of_birth DATE nullable; sex_or_gender VARCHAR(30) nullable only if policy requires; blood_group VARCHAR(3) nullable and explicitly unverified if self-reported; donor_status VARCHAR(24); preferred_contact_method VARCHAR(20); timestamps.
-- Self-reported blood group is not a clinically confirmed result.
+- id PK; public_id CHAR(36) UNIQUE; user_id FK users UNIQUE; date_of_birth DATE nullable; sex_or_gender VARCHAR(30) nullable and collected only if policy requires; blood_group VARCHAR(3) nullable; blood_group_source VARCHAR(20); donor_status VARCHAR(24); preferred_contact_method VARCHAR(20); timestamps.
+- Blood group values are constrained to recognized ABO/Rh labels. A self-reported value is never treated as clinically verified. Only an authorized, traceable verification workflow may set source to VERIFIED.
+- A user has at most one donor profile. A public account may exist without a donor profile.
 
 **donor_consents**
-- id PK; donor_id FK donors; consent_type VARCHAR(50); policy_version VARCHAR(40); consented_at; withdrawn_at nullable; captured_by_user_id FK users nullable; evidence_document_id FK documents nullable; timestamps.
+- id PK; donor_id FK donors; consent_type VARCHAR(50); policy_version VARCHAR(40); consented_at DATETIME(3); withdrawn_at DATETIME(3) nullable; captured_by_user_id FK users nullable; capture_method VARCHAR(20); evidence_reference VARCHAR(255) nullable; created_at.
+- Consent is history/event based. Withdrawal updates the relevant grant's withdrawn_at; a later grant creates a new row with its own policy version and timestamp. Enforce current-consent requirements in services before processing the related activity.
+
+**donor_appointment_slots**
+- id PK; public_id CHAR(36) UNIQUE; branch_id FK blood_bank_branches; starts_at and ends_at DATETIME(3); capacity SMALLINT UNSIGNED; slot_status VARCHAR(20); created_by_user_id FK users; timestamps.
+- Slots are branch-specific and must have positive capacity and end after start. Authorized branch staff create, close, or cancel slots.
 
 **donor_appointments**
-- id PK; public_id unique; donor_id FK donors; blood_bank_branch_id FK blood_bank_branches; appointment_start_at; appointment_end_at; status VARCHAR(24); coordinator_user_id FK users nullable; notes TEXT nullable; timestamps.
-- Index (blood_bank_branch_id, appointment_start_at, status) and (donor_id, appointment_start_at).
-- Prevent overlapping/capacity conflicts with a transactional slot model; a unique start timestamp alone is insufficient.
+- id PK; public_id CHAR(36) UNIQUE; donor_id FK donors; branch_id FK blood_bank_branches; slot_id FK donor_appointment_slots; appointment_start_at and appointment_end_at DATETIME(3); status VARCHAR(24); coordinator_user_id FK users nullable; cancellation_reason VARCHAR(500) nullable; notes TEXT nullable; timestamps.
+- A composite FK (slot_id, branch_id) ensures the appointment branch matches the slot branch. A composite unique key (id, donor_id) supports assessment integrity.
+- Booking service must lock the slot row in a MySQL transaction, re-check that it is OPEN, count appointments occupying capacity, and insert only if capacity remains. Cancellation/rejection/no-show handling and capacity semantics must be explicit in service logic. Do not rely on a pre-booking availability GET to guarantee capacity.
+- The appointment times are persisted as a booking snapshot; the service must set them from the selected slot and must not accept arbitrary client-provided times.
 
 **donor_assessments**
-- id PK; donor_id FK donors; appointment_id FK donor_appointments nullable; assessed_by_user_id FK users; assessment_at; outcome VARCHAR(24); protocol_version VARCHAR(40); reason_code VARCHAR(60) nullable; notes TEXT nullable; timestamps.
-- Retain history; reassessment creates a new record. Restrict clinical detail access.
+- id PK; donor_id FK donors; appointment_id FK donor_appointments nullable; assessed_by_user_id FK users; assessment_at DATETIME(3); outcome VARCHAR(24); protocol_version VARCHAR(40); reason_code VARCHAR(60) nullable; notes TEXT nullable; created_at.
+- A composite FK (appointment_id, donor_id) prevents attaching an assessment to another donor's appointment. Reassessment inserts a new record; do not overwrite prior outcomes. Clinical details require restricted access and retention controls.
+- Outcome codes are workflow records, not an automated medical determination. Eligibility criteria and deferral protocols require qualified domain-owner approval.
 
 ### 6.3 Donation, laboratory, and components
 
