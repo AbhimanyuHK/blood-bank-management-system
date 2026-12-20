@@ -620,7 +620,7 @@ Release acceptance:
 ## 15. Implementation sequence
 
 1. Resolve operating model, clinical, privacy, and approval decisions.
-2. Apply and verify V001 and V002 migrations; then implement authentication, memberships, roles, and permission middleware.
+2. Review and apply V001-V009 in numeric order in a development database; verify every table, foreign key, index, and migration-ledger row before implementing dependent services.
 3. Implement authentication, memberships, roles, and permission middleware.
 4. Implement donor profiles, consent, appointment slots, and booking.
 5. Implement collection, unit identifiers, samples, and laboratory records.
@@ -648,4 +648,4 @@ Release acceptance:
 
 This LLD provides the implementation blueprint for BBMS using JavaScript, Next.js, Express.js, and MySQL with raw SQL scripts. It separates public, hospital, and blood bank responsibilities; models donation and component traceability; and makes stock reservation and issue transactional and auditable.
 
-Clinical rules and unresolved operating policies remain subject to expert approval. The next implementation artifact should be the reviewed MySQL SQL migration set derived from this design.
+Clinical rules and unresolved operating policies remain subject to expert approval. The V001-V009 MySQL migration set is now committed under `database/migrations/`. The next step is to execute and validate it against a clean development MySQL database, resolve any server-specific errors with forward-only repair scripts, and then implement the JavaScript services against the verified schema.
