@@ -13,7 +13,8 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage --runInBand",
     "lint": "eslint backend scripts",
-    "format": "prettier --write \"backend/**/*.js\" \"scripts/**/*.js\""
+    "format": "prettier --write \"backend/**/*.js\" \"scripts/**/*.js\"",
+    "test:mysql": "node --env-file=.env scripts/test-mysql.js"
   },
   "engines": {
     "node": ">=22"
