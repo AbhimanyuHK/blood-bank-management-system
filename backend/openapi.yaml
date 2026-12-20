@@ -222,6 +222,13 @@ paths:
         required: true
         schema: { type: string, format: uuid }
       - $ref: '#/components/parameters/OrganizationId'
+    get:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      summary: List organization memberships
+      responses:
+        '200': { description: Organization membership list }
+        '403': { description: Permission denied }
     post:
       tags: [Organizations]
       security: [{ bearerAuth: [] }]
