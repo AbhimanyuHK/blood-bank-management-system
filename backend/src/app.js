@@ -5,6 +5,7 @@ const helmet = require('helmet');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const { env } = require('./config/env');
+const { HttpError } = require('./utils/http-error');
 const { requestId } = require('./middleware/request-id');
 const { errorHandler } = require('./middleware/error-handler');
 const { notFound } = require('./middleware/not-found');
@@ -19,7 +20,7 @@ app.use(helmet());
 app.use(cors({
   origin(origin, callback) {
     if (!origin || env.corsOrigins.includes(origin)) return callback(null, true);
-    return callback(new Error('CORS origin is not allowed.'));
+    return callback(new HttpError(403, 'ORIGIN_NOT_ALLOWED', 'The request origin is not allowed.'));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
