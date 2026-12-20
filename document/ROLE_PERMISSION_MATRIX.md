@@ -42,6 +42,11 @@ Migrations V001 and V010 seed the built-in role catalogue and permission codes i
 | Permission code | Description |
 |---|---|
 | platform.organizations.manage | Create, suspend and configure organizations |
+| organization.read | Read own organization profile |
+| organization.approve | Approve or suspend an organization (platform-only) |
+| organization.members.read | Read memberships in own organization |
+| organization.roles.read | Read role catalogue and assignments |
+| hospital.department.manage | Manage departments in own hospital |
 | platform.configuration.manage | Manage platform configuration |
 | organization.profile.manage | Update own organization profile |
 | organization.members.manage | Manage own organization memberships |
