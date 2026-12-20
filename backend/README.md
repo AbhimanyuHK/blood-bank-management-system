@@ -31,7 +31,7 @@ npm run db:migrate:status
 
 The current schema requires MySQL 8.0.16+ and InnoDB. Use a dedicated migration account for migrations and a least-privilege application account at runtime. MySQL DDL can implicitly commit; back up before applying migrations and use forward repairs if a DDL migration is interrupted.
 
-V010 adds the organization/hospital permission catalogue. It intentionally does not grant permissions to roles. The role-permission matrix is still a proposed governance baseline; do not enable operational permissions until organization owners and clinical/privacy governance approve the matrix. The platform bootstrap account and initial role grants must be provisioned through a controlled administrative process.
+V010 adds the organization/hospital permission catalogue. V011 enforces uniqueness for active role assignments at each organization/branch scope. V010 intentionally does not grant permissions to roles. The role-permission matrix is still a proposed governance baseline; do not enable operational permissions until organization owners and clinical/privacy governance approve the matrix. The platform bootstrap account and initial role grants must be provisioned through a controlled administrative process.
 
 ## Run the API
 
