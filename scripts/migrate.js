@@ -20,8 +20,12 @@ function readConfig() {
     password: process.env.DB_MIGRATION_PASSWORD || process.env.DB_PASSWORD || '',
     connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT || 10000),
     multipleStatements: true,
-    charset: 'utf8mb4'
+    charset: 'utf8mb4',
+    allowPublicKeyRetrieval: process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true'
   };
+  if (config.allowPublicKeyRetrieval && !['localhost', '127.0.0.1', '::1'].includes(config.host.toLowerCase())) {
+    throw new Error('DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true is permitted only for a loopback MySQL host. Use verified TLS or a trusted server public key for remote databases.');
+  }
   if (!config.user) throw new Error('DB_MIGRATION_USER (or DB_USER fallback) is required. Copy .env.example to .env and configure migration credentials.');
   if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) throw new Error('DB_PORT must be a valid TCP port.');
   if (DATABASE_NAME !== 'blood_bank') throw new Error('The current SQL files target blood_bank. Set DB_NAME=blood_bank.');
