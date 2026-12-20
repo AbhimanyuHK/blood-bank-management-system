@@ -47,9 +47,11 @@ const branchCreateSchema = z.object({
   contactEmail: z.string().email().max(254).optional().nullable(),
   contactPhoneE164: z.string().regex(/^\+[1-9][0-9]{7,14}$/).optional().nullable()
 });
+const organizationStatusSchema = z.object({ status: z.enum(['ACTIVE','SUSPENDED','CLOSED']) });
+const branchStatusSchema = z.object({ status: z.enum(['ACTIVE','SUSPENDED','CLOSED']) });
 const membershipCreateSchema = z.object({ userPublicId: publicId });
 const membershipStatusSchema = z.object({ status: z.enum(['ACTIVE','SUSPENDED','ENDED']) });
 const roleAssignmentSchema = z.object({ userPublicId: publicId, roleCode: z.string().min(2).max(60), branchPublicId: publicId.optional().nullable() });
 const departmentCreateSchema = z.object({ departmentCode: z.string().trim().min(1).max(40), name: z.string().trim().min(2).max(120) });
 const publicIdParamsSchema = z.object({ publicId });
-module.exports = { organizationCreateSchema, organizationUpdateSchema, branchCreateSchema, membershipCreateSchema, membershipStatusSchema, roleAssignmentSchema, departmentCreateSchema, publicIdParamsSchema };
+module.exports = { organizationCreateSchema, organizationUpdateSchema, branchCreateSchema, membershipCreateSchema, membershipStatusSchema, organizationStatusSchema, branchStatusSchema, roleAssignmentSchema, departmentCreateSchema, publicIdParamsSchema };
