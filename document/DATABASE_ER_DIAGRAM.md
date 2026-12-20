@@ -2,7 +2,7 @@
 
 Related: [HLD](./HIGH_LEVEL_DESIGN.md) · [LLD](./LOW_LEVEL_DESIGN.md)
 
-Status: Proposed logical model for MySQL 8.0+ InnoDB. This diagram is not an executable migration. See the LLD for field-level definitions. Clinical and regulatory owners must approve domain-specific rules before production.
+Status: Proposed logical model for MySQL 8.0+ InnoDB. V001 implements the users, credentials, refresh tokens, roles, permissions, role-permission mapping, organizations, organization memberships, and user-role assignments entities. The remaining domain entities are planned for later migrations. This diagram is not an executable migration. See the LLD for field-level definitions. Clinical and regulatory owners must approve domain-specific rules before production.
 
 ## 1. Core entity relationships
 
@@ -121,7 +121,14 @@ A request may contain multiple independently fulfillable items and may be partia
 - Enforce tenant scope in backend services and repository queries, not just portal navigation.
 - Cross-organization transfers remain disabled until governance, licensing, custody, and receipt controls are approved.
 
-## 6. MySQL implementation notes
+## 6. Migration implementation status
+
+- V001 creates the identity and access tables listed in the status note above and seeds the 14 built-in platform/organization role records plus the permission catalogue.
+- V001 intentionally does not populate `role_permissions`; permission grants remain pending formal approval of the role/permission matrix.
+- `user_role_assignments.branch_id` and its foreign key are deferred to V002, after `blood_bank_branches` exists.
+- The remaining entities in this diagram are logical design targets and are not yet created by SQL migrations.
+
+## 7. MySQL implementation notes
 
 - Use InnoDB foreign keys with matching data types and unsignedness.
 - Use internal BIGINT UNSIGNED keys and public UUID identifiers for API resources.
@@ -130,7 +137,7 @@ A request may contain multiple independently fulfillable items and may be partia
 - Add tenant-aware composite indexes and validate query plans with EXPLAIN.
 - Model corrections through compensating records rather than rewriting ledger history.
 
-## 7. Related documents
+## 8. Related documents
 
 - [High-Level Design](./HIGH_LEVEL_DESIGN.md)
 - [Low-Level Design](./LOW_LEVEL_DESIGN.md)
