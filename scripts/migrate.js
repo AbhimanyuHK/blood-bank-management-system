@@ -16,13 +16,13 @@ function readConfig() {
   const config = {
     host: process.env.DB_HOST || 'localhost',
     port: Number(process.env.DB_PORT || 3306),
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD || '',
+    user: process.env.DB_MIGRATION_USER || process.env.DB_USER,
+    password: process.env.DB_MIGRATION_PASSWORD || process.env.DB_PASSWORD || '',
     connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT || 10000),
     multipleStatements: true,
     charset: 'utf8mb4'
   };
-  if (!config.user) throw new Error('DB_USER is required. Copy .env.example to .env and configure credentials.');
+  if (!config.user) throw new Error('DB_MIGRATION_USER (or DB_USER fallback) is required. Copy .env.example to .env and configure migration credentials.');
   if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) throw new Error('DB_PORT must be a valid TCP port.');
   if (DATABASE_NAME !== 'blood_bank') throw new Error('The current SQL files target blood_bank. Set DB_NAME=blood_bank.');
   return config;
