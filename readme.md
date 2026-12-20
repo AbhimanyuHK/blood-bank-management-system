@@ -127,4 +127,21 @@ See the `document/` directory for the high-level design, low-level design, datab
 
 ## Current Scope
 
-The repository currently contains the architecture/design documentation, SQL database bootstrap and versioned migrations, and the Node.js migration runner. The complete frontend and backend application workflows are not yet implemented.
+The repository contains architecture/design documentation, SQL database bootstrap and versioned migrations, the Node.js migration runner, and an initial Express backend foundation. The full frontend and blood-bank domain workflows are not yet implemented.
+
+## Backend Foundation
+
+The initial JavaScript Express API is in `backend/`. It includes environment validation, a MySQL connection pool, health endpoints, account registration/login, JWT access tokens, rotating HttpOnly refresh cookies, authentication middleware, organization-scoped permission checks, rate limiting, structured errors, and Jest/Supertest tests.
+
+Configure the backend variables in `.env`, especially a random `JWT_ACCESS_SECRET` of at least 32 characters and the exact frontend `CORS_ORIGINS` allow-list.
+
+Run from PowerShell:
+
+```powershell
+npm install
+npm test
+npm run lint
+npm run dev
+```
+
+The API defaults to `http://localhost:4000`. See [backend/README.md](./backend/README.md) and [backend/openapi.yaml](./backend/openapi.yaml) for the endpoint contract and security notes. Registration creates a `PENDING_VERIFICATION` account; activation/verification delivery is intentionally not bypassed by this foundation.
