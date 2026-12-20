@@ -24,7 +24,7 @@ async function getScoped(publicId,organizationPublicId,branchPublicId){
  const [rows]=await pool.execute(`SELECT d.public_id AS publicId,u.public_id AS userPublicId,d.blood_group AS bloodGroup,d.blood_group_source AS bloodGroupSource,d.donor_status AS donorStatus,d.created_at AS createdAt
  FROM donors d JOIN users u ON u.id=d.user_id WHERE d.public_id=? AND (
   EXISTS (SELECT 1 FROM donations dn JOIN organizations o ON o.id=dn.organization_id JOIN blood_bank_branches b ON b.id=dn.branch_id WHERE dn.donor_id=d.id AND o.public_id=? AND (? IS NULL OR b.public_id=?))
-  OR EXISTS (SELECT 1 FROM donor_appointments da JOIN blood_bank_branches b ON b.id=da.branch_id JOIN organizations o ON o.id=b.organization_id WHERE da.donor_id=d.id AND o.public_id=? AND (? IS NULL OR b.public_id=?))
+  OR EXISTS (SELECT 1 FROM donor_appointments da JOIN blood_bank_branches b ON b.id=da.branch_id JOIN organizations o ON o.id=b.organization_id WHERE da.donor_id=d.id AND da.status IN ('CONFIRMED','CHECKED_IN','COMPLETED') AND o.public_id=? AND (? IS NULL OR b.public_id=?))
  ) LIMIT 1`,[publicId,organizationPublicId,branchPublicId||null,branchPublicId||null,organizationPublicId,branchPublicId||null,branchPublicId||null]);
  if(!rows[0])throw new HttpError(404,'DONOR_NOT_FOUND','The donor was not found.');
  return rows[0];
