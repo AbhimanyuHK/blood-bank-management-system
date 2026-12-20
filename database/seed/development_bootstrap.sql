@@ -1,7 +1,7 @@
 -- DEVELOPMENT ONLY. Never run this script in production.
 -- Register your intended administrator first, then replace the email below.
 USE blood_bank;
-SET @bootstrap_email = 'replace-with-your-development-admin@example.com';
+SET @bootstrap_email = 'manyu1994@hotmail.com';
 SET @bootstrap_user_id = (
   SELECT id FROM users WHERE LOWER(email)=LOWER(@bootstrap_email) LIMIT 1
 );
