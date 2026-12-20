@@ -1,55 +1,93 @@
-# Express backend foundation
+# Blood Bank Management API
 
-This backend is JavaScript-only and uses Express 5, MySQL `mysql2`, parameterized SQL, and Jest/Supertest. SQL migrations remain the schema source of truth. No ORM is used.
+JavaScript-only Express 5 backend using MySQL 8, `mysql2`, parameterized raw SQL, Zod validation, JWT access tokens, rotating HttpOnly refresh tokens, and Jest/Supertest. SQL migrations remain the source of truth. No TypeScript, Prisma, or ORM is used.
 
-## Included
+## Implemented capabilities
 
-- Express application, Helmet security headers, CORS allow-list, JSON size limit, request IDs and structured errors.
-- Environment validation with Zod.
-- MySQL connection pool and readiness probe.
-- Registration (pending verification), login, JWT access tokens, HttpOnly refresh cookie, refresh-token rotation/reuse detection, logout and current-user endpoint.
-- Password hashing with bcryptjs; refresh tokens are stored as SHA-256 hashes.
-- Authentication middleware and organization-scoped permission middleware.
-- Authentication and API rate limits.
-- Jest unit and Supertest integration tests.
-- Initial OpenAPI 3.1 contract for implemented endpoints.
+- Environment validation, MySQL pool, health/readiness endpoints, structured errors, request IDs, Helmet, CORS allow-list and rate limits.
+- User registration (pending verification), login, access tokens, refresh-token rotation/reuse detection, logout and current-user endpoint.
+- Organization onboarding for blood banks and hospitals. Organization/profile/member/initial admin-role creation is transactional; new organizations start in `PENDING_APPROVAL`.
+- Blood bank branch creation and listing, with branch-aware permission checks.
+- Organization membership invitations and lifecycle management (`INVITED`, `ACTIVE`, `SUSPENDED`, `ENDED`).
+- Organization-scoped role assignment to active members, with optional blood bank branch scope.
+- Hospital department creation and listing.
+- Donor self-service profile creation, retrieval and restricted updates. Self-service cannot change donor eligibility/status or blood-group verification.
+- Scoped donor lookup for authorized operational roles.
+- OpenAPI 3.1 contract at `backend/openapi.yaml`.
 
-## Environment
+## Database
 
-Copy `.env.example` to `.env`. Set a random `JWT_ACCESS_SECRET` of at least 32 characters. Configure `CORS_ORIGINS` as a comma-separated exact origin allow-list. The runtime DB account should have only the application permissions it needs; do not use the schema migration account.
+Database: `blood_bank`.
 
-## Run
-
-From the repository root:
+Apply the migrations from the repository root:
 
 ```powershell
+Copy-Item .env.example .env
 npm install
-npm test
+npm run db:migrate:dry-run
+npm run db:migrate
+npm run db:migrate:status
+```
+
+The current schema requires MySQL 8.0.16+ and InnoDB. Use a dedicated migration account for migrations and a least-privilege application account at runtime. MySQL DDL can implicitly commit; back up before applying migrations and use forward repairs if a DDL migration is interrupted.
+
+V010 adds the organization/hospital permission catalogue. It intentionally does not grant permissions to roles. The role-permission matrix is still a proposed governance baseline; do not enable operational permissions until organization owners and clinical/privacy governance approve the matrix. The platform bootstrap account and initial role grants must be provisioned through a controlled administrative process.
+
+## Run the API
+
+```powershell
 npm run dev
 ```
 
-The API listens on `http://localhost:4000` by default.
+Default local URL: `http://localhost:4000`.
 
-## Initial endpoints
+## Tests
+
+```powershell
+npm test
+npm run lint
+```
+
+Optional live MySQL schema integration check (uses the credentials in `.env`):
+
+```powershell
+npm run test:mysql
+```
+
+The MySQL integration suite is intentionally opt-in. It performs read-only checks against the configured database and does not create or modify application records.
+
+## API routes
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health/live` | Process liveness |
 | GET | `/health/ready` | MySQL readiness |
 | POST | `/api/v1/auth/register` | Create a pending account |
-| POST | `/api/v1/auth/login` | Login for an active account |
+| POST | `/api/v1/auth/login` | Login an active account |
 | POST | `/api/v1/auth/refresh` | Rotate refresh cookie |
 | POST | `/api/v1/auth/logout` | Revoke refresh token |
-| GET | `/api/v1/auth/me` | Read current authenticated identity |
+| GET | `/api/v1/auth/me` | Current authenticated identity |
+| POST | `/api/v1/organizations` | Create blood bank or hospital (platform permission) |
+| GET/PATCH | `/api/v1/organizations/:publicId` | Read/update organization |
+| GET/POST | `/api/v1/organizations/:publicId/branches` | List/create blood bank branches |
+| POST | `/api/v1/organizations/:publicId/memberships` | Invite a user |
+| PATCH | `/api/v1/organizations/:publicId/memberships/:membershipId` | Change membership status |
+| POST | `/api/v1/organizations/:publicId/role-assignments` | Assign a role to an active member |
+| GET | `/api/v1/organizations/roles` | List active role definitions |
+| GET/POST | `/api/v1/organizations/:publicId/departments` | List/create hospital departments |
+| POST/GET/PATCH | `/api/v1/donors/me` | Create/read/update own donor profile |
+| GET | `/api/v1/donors/:publicId` | Scoped donor lookup |
 
-Registration deliberately creates `PENDING_VERIFICATION` users. Login is denied until a separately approved verification/activation workflow changes the account to `ACTIVE`. Do not activate accounts automatically in production.
+## Organization and branch context
 
-## Security and scope notes
+All organization-scoped requests require a bearer access token and `X-Organization-Id` containing the organization public UUID. For branch-scoped role assignments, also send `X-Branch-Id`. The organization header must exactly match the organization UUID in the resource path. The backend verifies active membership, explicit permission grants, role scope and branch scope; body-supplied organization IDs are never trusted.
 
-- Access tokens are short-lived JWTs; refresh tokens are opaque, rotated, and stored as hashes.
-- Refresh tokens are delivered only in an HttpOnly, SameSite=Strict cookie. Set HTTPS in production; cookies become Secure automatically under `NODE_ENV=production`.
-- Refresh and logout requests enforce an allow-listed Origin in production. Add a CSRF strategy before expanding cookie-authenticated state-changing endpoints.
-- RBAC middleware requires explicit role-permission grants. V001 intentionally seeds no grants; protected domain routes must remain denied until the approved matrix is seeded.
-- Organization authorization uses `X-Organization-Id` as a public organization UUID and verifies active membership. Never trust organization IDs in request bodies.
-- This is an application foundation, not a complete donor, clinical, inventory, issue or distribution workflow. Domain transitions need qualified approval and dedicated services/tests.
-- The API does not yet implement a public account verification delivery mechanism, password reset, MFA, hospital client credentials, or full OpenAPI publication.
+## Security and domain boundaries
+
+- Registration creates `PENDING_VERIFICATION` accounts. Login requires `ACTIVE`; the account activation/verification delivery workflow is not implemented.
+- New organizations and blood bank branches start in `PENDING_APPROVAL`. This API does not silently activate regulated organizations.
+- Public donor endpoints operate only on the authenticated user's own profile. A self-reported blood group is not a verified laboratory result and donor status remains `POTENTIAL`.
+- Role definitions and permission codes are seeded, but role-to-permission grants are deliberately absent until the matrix is approved. Deny-by-default authorization is expected.
+- Branch assignments cannot be used as organization-wide access. A branch-scoped role must supply the matching `X-Branch-Id`; branch listings are filtered to that branch.
+- Clinical donor eligibility, collection, testing, component release, compatibility, stock reservation, issue, dispatch and delivery transitions are not implemented by these CRUD endpoints. They require separate qualified clinical/operational governance and transactional workflows.
+- Password reset, MFA, API-client authentication, full CSRF protection for future cookie-authenticated state-changing routes, and production notification delivery remain future work.
