@@ -16,6 +16,7 @@ const pool = mysql.createPool({
   charset: 'utf8mb4',
   timezone: 'Z',
   enableKeepAlive: true,
+  allowPublicKeyRetrieval: env.allowPublicKeyRetrieval,
   decimalNumbers: true
 });
 
