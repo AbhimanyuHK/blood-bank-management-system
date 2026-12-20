@@ -22,8 +22,30 @@ async function getOrganization(publicId){
  const [rows]=await pool.execute(`SELECT public_id AS publicId,organization_type AS organizationType,legal_name AS legalName,display_name AS displayName,registration_number AS registrationNumber,status,email,phone_e164 AS phoneE164,address_line_1 AS addressLine1,address_line_2 AS addressLine2,city,state_or_region AS stateOrRegion,postal_code AS postalCode,country_code AS countryCode,timezone,created_at AS createdAt FROM organizations WHERE public_id=? LIMIT 1`,[publicId]);
  if(!rows[0])throw new HttpError(404,'ORGANIZATION_NOT_FOUND','The organization was not found.');return rows[0];
 }
-async function updateOrganizationStatus(publicId,status){const [r]=await pool.execute('UPDATE organizations SET status=? WHERE public_id=?',[status,publicId]);if(!r.affectedRows){const [rows]=await pool.execute('SELECT id FROM organizations WHERE public_id=?',[publicId]);if(!rows[0])throw new HttpError(404,'ORGANIZATION_NOT_FOUND','The organization was not found.');}return getOrganization(publicId);}
-async function updateBranchStatus(orgPublicId,branchPublicId,status){const [r]=await pool.execute('UPDATE blood_bank_branches b JOIN organizations o ON o.id=b.organization_id SET b.status=? WHERE o.public_id=? AND b.public_id=?',[status,orgPublicId,branchPublicId]);if(!r.affectedRows){const [rows]=await pool.execute('SELECT b.id FROM blood_bank_branches b JOIN organizations o ON o.id=b.organization_id WHERE o.public_id=? AND b.public_id=?',[orgPublicId,branchPublicId]);if(!rows[0])throw new HttpError(404,'BRANCH_NOT_FOUND','The branch was not found in this organization.');}return {branchPublicId,status};}
+async function updateOrganizationStatus(publicId,status){
+ const c=await pool.getConnection();
+ try{
+  await c.beginTransaction();
+  const [rows]=await c.execute('SELECT id FROM organizations WHERE public_id=? FOR UPDATE',[publicId]);
+  if(!rows[0])throw new HttpError(404,'ORGANIZATION_NOT_FOUND','The organization was not found.');
+  await c.execute('UPDATE organizations SET status=? WHERE id=?',[status,rows[0].id]);
+  if(status!=='ACTIVE')await c.execute('UPDATE user_role_assignments SET revoked_at=NOW(3) WHERE organization_id=? AND revoked_at IS NULL',[rows[0].id]);
+  await c.commit();
+ }catch(error){await c.rollback().catch(()=>{});throw error;}finally{c.release();}
+ return getOrganization(publicId);
+}
+async function updateBranchStatus(orgPublicId,branchPublicId,status){
+ const c=await pool.getConnection();
+ try{
+  await c.beginTransaction();
+  const [rows]=await c.execute('SELECT b.id FROM blood_bank_branches b JOIN organizations o ON o.id=b.organization_id WHERE o.public_id=? AND b.public_id=? FOR UPDATE',[orgPublicId,branchPublicId]);
+  if(!rows[0])throw new HttpError(404,'BRANCH_NOT_FOUND','The branch was not found in this organization.');
+  await c.execute('UPDATE blood_bank_branches SET status=? WHERE id=?',[status,rows[0].id]);
+  if(status!=='ACTIVE')await c.execute('UPDATE user_role_assignments SET revoked_at=NOW(3) WHERE branch_id=? AND revoked_at IS NULL',[rows[0].id]);
+  await c.commit();
+ }catch(error){await c.rollback().catch(()=>{});throw error;}finally{c.release();}
+ return {branchPublicId,status};
+}
 async function updateOrganization(publicId,input){
  const columns={legalName:'legal_name',displayName:'display_name',email:'email',phoneE164:'phone_e164',addressLine1:'address_line_1',addressLine2:'address_line_2',city:'city',stateOrRegion:'state_or_region',postalCode:'postal_code',countryCode:'country_code',timezone:'timezone'};
  const entries=Object.entries(input);const set=entries.map(([k])=>columns[k]+'=?').join(', ');
@@ -42,8 +64,16 @@ async function addMembership(orgPublicId,userPublicId){
 }
 async function listMemberships(orgPublicId){const [rows]=await pool.execute(`SELECT om.id AS membershipId,u.public_id AS userPublicId,u.full_name AS fullName,u.email,u.phone_e164 AS phoneE164,om.membership_status AS status,om.joined_at AS joinedAt,om.ended_at AS endedAt FROM organization_memberships om JOIN organizations o ON o.id=om.organization_id JOIN users u ON u.id=om.user_id WHERE o.public_id=? ORDER BY om.created_at DESC`,[orgPublicId]);return rows;}
 async function updateMembership(orgPublicId,membershipId,status){
- let r;try{[r]=await pool.execute(`UPDATE organization_memberships om JOIN organizations o ON o.id=om.organization_id SET om.membership_status=?,om.joined_at=CASE WHEN ?='ACTIVE' THEN COALESCE(om.joined_at,NOW(3)) ELSE om.joined_at END,om.ended_at=CASE WHEN ?='ENDED' THEN NOW(3) WHEN ?='ACTIVE' THEN NULL ELSE om.ended_at END WHERE o.public_id=? AND om.id=?`,[status,status,status,status,orgPublicId,membershipId]);}catch(error){if(error.code==='ER_DUP_ENTRY')throw new HttpError(409,'ACTIVE_MEMBERSHIP_EXISTS','The user already has an active membership in this organization.');throw error;}
- if(!r.affectedRows){const [rows]=await pool.execute('SELECT om.id FROM organization_memberships om JOIN organizations o ON o.id=om.organization_id WHERE o.public_id=? AND om.id=?',[orgPublicId,membershipId]);if(!rows[0])throw new HttpError(404,'MEMBERSHIP_NOT_FOUND','The membership was not found.');}return {membershipId,status};
+ const c=await pool.getConnection();
+ try{
+  await c.beginTransaction();
+  const [rows]=await c.execute(`SELECT om.user_id AS userId,om.organization_id AS organizationId FROM organization_memberships om JOIN organizations o ON o.id=om.organization_id WHERE o.public_id=? AND om.id=? FOR UPDATE`,[orgPublicId,membershipId]);
+  if(!rows[0])throw new HttpError(404,'MEMBERSHIP_NOT_FOUND','The membership was not found.');
+  await c.execute(`UPDATE organization_memberships SET membership_status=?,joined_at=CASE WHEN ?='ACTIVE' THEN COALESCE(joined_at,NOW(3)) ELSE joined_at END,ended_at=CASE WHEN ?='ENDED' THEN NOW(3) WHEN ?='ACTIVE' THEN NULL ELSE ended_at END WHERE id=?`,[status,status,status,status,membershipId]);
+  if(status!=='ACTIVE')await c.execute('UPDATE user_role_assignments SET revoked_at=NOW(3) WHERE user_id=? AND organization_id=? AND revoked_at IS NULL',[rows[0].userId,rows[0].organizationId]);
+  await c.commit();
+ }catch(error){await c.rollback().catch(()=>{});if(error.code==='ER_DUP_ENTRY')throw new HttpError(409,'ACTIVE_MEMBERSHIP_EXISTS','The user already has an active membership in this organization.');throw error;}finally{c.release();}
+ return {membershipId,status};
 }
 async function assignRole(orgPublicId,input,actorUserId){
  const [rows]=await pool.execute(`SELECT u.id AS userId,r.id AS roleId,r.code AS roleCode,r.scope_type AS scopeType,o.id AS organizationId,o.organization_type AS organizationType,b.id AS branchId FROM organizations o JOIN users u ON u.public_id=? JOIN organization_memberships m ON m.organization_id=o.id AND m.user_id=u.id AND m.membership_status='ACTIVE' JOIN roles r ON r.code=? AND r.is_active=TRUE LEFT JOIN blood_bank_branches b ON b.public_id=? AND b.organization_id=o.id AND b.status='ACTIVE' WHERE o.public_id=? LIMIT 1`,[input.userPublicId,input.roleCode,input.branchPublicId||null,orgPublicId]);
