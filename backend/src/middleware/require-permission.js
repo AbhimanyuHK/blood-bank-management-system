@@ -25,12 +25,12 @@ function requirePermission(permissionCode) {
               (r.scope_type = 'PLATFORM' AND ura.organization_id IS NULL)
               OR
               (r.scope_type = 'ORGANIZATION'
-               AND organizationPublicId IS NOT NULL
+               AND ? IS NOT NULL
                AND o.public_id = ?
                AND om.id IS NOT NULL)
             )
           LIMIT 1`,
-        [req.auth.userId, permissionCode, organizationPublicId]
+        [req.auth.userId, permissionCode, organizationPublicId, organizationPublicId]
       );
       if (!rows.length) throw new HttpError(403, 'PERMISSION_DENIED', 'You do not have permission for this operation in the selected organization.');
       req.auth.organizationPublicId = organizationPublicId;
