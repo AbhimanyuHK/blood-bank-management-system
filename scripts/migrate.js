@@ -89,8 +89,15 @@ async function main() {
   const config = readConfig();
   const migrations = await getMigrationFiles();
   if (migrations.length === 0) throw new Error('No migration files found in ' + MIGRATIONS_DIR + '.');
+  migrations.forEach((migration, index) => {
+    const expectedVersion = 'V' + String(index + 1).padStart(3, '0');
+    if (migration.version !== expectedVersion) {
+      throw new Error('Migration sequence gap: expected ' + expectedVersion + ' but found ' + migration.version + '.');
+    }
+  });
 
-  if (!statusOnly) await createDatabaseIfNeeded(config);
+  // Dry-run and status are read-only and require the database to exist already.
+  if (!statusOnly && !dryRun) await createDatabaseIfNeeded(config);
 
   const connection = await mysql.createConnection({ ...config, database: DATABASE_NAME });
   try {
