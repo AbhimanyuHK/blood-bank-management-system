@@ -1,0 +1,127 @@
+'use strict';
+
+const bcrypt = require('bcryptjs');
+const { pool } = require('../../database/pool');
+const { env } = require('../../config/env');
+const { HttpError } = require('../../utils/http-error');
+const { createAccessToken, createRefreshToken, hashToken, createSessionId } = require('../../utils/tokens');
+
+const REFRESH_COOKIE = 'bb_refresh';
+
+function cookieOptions() {
+  return {
+    httpOnly: true,
+    secure: env.NODE_ENV === 'production',
+    sameSite: 'strict',
+    path: '/api/v1/auth',
+    maxAge: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000
+  };
+}
+
+async function register(input) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [result] = await connection.execute(
+      'INSERT INTO users (public_id, email, phone_e164, full_name, account_status) VALUES (UUID(), ?, ?, ?, ?)',
+      [input.email || null, input.phoneE164 || null, input.fullName, 'PENDING_VERIFICATION']
+    );
+    const passwordHash = await bcrypt.hash(input.password, 12);
+    await connection.execute(
+      'INSERT INTO user_credentials (user_id, credential_type, credential_hash) VALUES (?, ?, ?)',
+      [result.insertId, 'PASSWORD', passwordHash]
+    );
+    await connection.commit();
+    return { id: result.insertId, status: 'PENDING_VERIFICATION' };
+  } catch (error) {
+    await connection.rollback();
+    if (error.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'ACCOUNT_ALREADY_EXISTS', 'An account with that email or phone already exists.');
+    throw error;
+  } finally { connection.release(); }
+}
+
+async function issueSession(user) {
+  const sessionId = createSessionId();
+  const refreshToken = createRefreshToken();
+  const expiresAt = new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 86400000);
+  await pool.execute(
+    'INSERT INTO refresh_tokens (user_id, token_hash, token_family_id, expires_at) VALUES (?, ?, ?, ?)',
+    [user.id, hashToken(refreshToken), sessionId, expiresAt]
+  );
+  return {
+    accessToken: createAccessToken({ id: user.id, publicId: user.public_id, sessionId }),
+    refreshToken
+  };
+}
+
+async function login(input) {
+  const [rows] = await pool.execute(
+    `SELECT u.id, u.public_id, u.account_status, c.credential_hash
+       FROM users u
+       JOIN user_credentials c ON c.user_id = u.id
+      WHERE c.credential_type = 'PASSWORD'
+        AND c.revoked_at IS NULL
+        AND ((u.email IS NOT NULL AND LOWER(u.email) = LOWER(?))
+          OR (u.phone_e164 IS NOT NULL AND u.phone_e164 = ?))
+      LIMIT 1`,
+    [input.identifier, input.identifier]
+  );
+  const user = rows[0];
+  const valid = user ? await bcrypt.compare(input.password, user.credential_hash) : await bcrypt.compare(input.password, '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy');
+  if (!user || !valid) throw new HttpError(401, 'INVALID_CREDENTIALS', 'The supplied credentials are invalid.');
+  if (user.account_status !== 'ACTIVE') throw new HttpError(403, 'ACCOUNT_NOT_ACTIVE', 'The account must be verified and activated before login.');
+  const session = await issueSession(user);
+  return { accessToken: session.accessToken, refreshToken: session.refreshToken };
+}
+
+async function rotateRefreshToken(rawToken) {
+  if (!rawToken) throw new HttpError(401, 'UNAUTHENTICATED', 'A refresh session is required.');
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute(
+      'SELECT id, user_id, token_family_id, expires_at, revoked_at FROM refresh_tokens WHERE token_hash = ? FOR UPDATE',
+      [hashToken(rawToken)]
+    );
+    const current = rows[0];
+    if (!current) throw new HttpError(401, 'UNAUTHENTICATED', 'The refresh session is invalid.');
+    if (current.revoked_at) {
+      await connection.execute('UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, NOW(3)) WHERE token_family_id = ?', [current.token_family_id]);
+      await connection.commit();
+      throw new HttpError(401, 'SESSION_REUSE_DETECTED', 'The refresh session is no longer valid.');
+    }
+    if (new Date(current.expires_at).getTime() <= Date.now()) throw new HttpError(401, 'UNAUTHENTICATED', 'The refresh session has expired.');
+
+    const [users] = await connection.execute(
+      'SELECT id, public_id, account_status FROM users WHERE id = ? LIMIT 1',
+      [current.user_id]
+    );
+    const user = users[0];
+    if (!user || user.account_status !== 'ACTIVE') throw new HttpError(401, 'UNAUTHENTICATED', 'The account is unavailable.');
+
+    const nextToken = createRefreshToken();
+    const [insert] = await connection.execute(
+      'INSERT INTO refresh_tokens (user_id, token_hash, token_family_id, expires_at) VALUES (?, ?, ?, ?)',
+      [user.id, hashToken(nextToken), current.token_family_id, new Date(Date.now() + env.REFRESH_TOKEN_TTL_DAYS * 86400000)]
+    );
+    await connection.execute(
+      'UPDATE refresh_tokens SET revoked_at = NOW(3), replaced_by_token_id = ? WHERE id = ? AND revoked_at IS NULL',
+      [insert.insertId, current.id]
+    );
+    await connection.commit();
+    return {
+      accessToken: createAccessToken({ id: user.id, publicId: user.public_id, sessionId: current.token_family_id }),
+      refreshToken: nextToken
+    };
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    throw error;
+  } finally { connection.release(); }
+}
+
+async function logout(rawToken) {
+  if (!rawToken) return;
+  await pool.execute('UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, NOW(3)) WHERE token_hash = ?', [hashToken(rawToken)]);
+}
+
+module.exports = { register, login, rotateRefreshToken, logout, cookieOptions, REFRESH_COOKIE };

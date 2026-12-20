@@ -1,0 +1,38 @@
+'use strict';
+
+const express = require('express');
+const helmet = require('helmet');
+const cors = require('cors');
+const cookieParser = require('cookie-parser');
+const { env } = require('./config/env');
+const { HttpError } = require('./utils/http-error');
+const { requestId } = require('./middleware/request-id');
+const { errorHandler } = require('./middleware/error-handler');
+const { notFound } = require('./middleware/not-found');
+const { publicApiLimiter } = require('./middleware/rate-limiters');
+const { healthRoutes } = require('./modules/health/health.routes');
+const { authRoutes } = require('./modules/auth/auth.routes');
+
+const app = express();
+if (env.trustProxy) app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || env.corsOrigins.includes(origin)) return callback(null, true);
+    return callback(new HttpError(403, 'ORIGIN_NOT_ALLOWED', 'The request origin is not allowed.'));
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Organization-Id', 'Idempotency-Key']
+}));
+app.use(requestId);
+app.use(express.json({ limit: '1mb' }));
+app.use(cookieParser());
+app.use('/api/v1', publicApiLimiter);
+app.use('/health', healthRoutes);
+app.use('/api/v1/auth', authRoutes);
+app.use(notFound);
+app.use(errorHandler);
+
+module.exports = { app };
