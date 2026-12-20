@@ -18,9 +18,9 @@ function requirePermission(permissionCode){
     WHERE ura.user_id=? AND ura.revoked_at IS NULL AND p.code=?
       AND ((r.scope_type='PLATFORM' AND ura.organization_id IS NULL AND ura.branch_id IS NULL)
        OR (r.scope_type='ORGANIZATION' AND ? IS NOT NULL AND o.public_id=? AND om.id IS NOT NULL
-           AND (ura.branch_id IS NULL OR (branchPublicId IS NOT NULL AND assigned_branch.public_id=? AND requested_branch.id=ura.branch_id)))
+           AND (ura.branch_id IS NULL OR (? IS NOT NULL AND assigned_branch.public_id=? AND requested_branch.id=ura.branch_id)))
       )
-    LIMIT 1`,[branchPublicId,req.auth.userId,permissionCode,organizationPublicId,organizationPublicId,branchPublicId]);
+    LIMIT 1`,[branchPublicId,req.auth.userId,permissionCode,organizationPublicId,organizationPublicId,branchPublicId,branchPublicId]);
    if(!rows.length)throw new HttpError(403,'PERMISSION_DENIED','You do not have permission for this operation in the selected organization or branch.');
    req.auth.organizationPublicId=organizationPublicId;req.auth.branchPublicId=branchPublicId;
    next();
