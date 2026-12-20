@@ -1,0 +1,14 @@
+'use strict';
+const express=require('express');
+const {authenticate}=require('../../middleware/authenticate');
+const {requirePermission}=require('../../middleware/require-permission');
+const {requireBranchContext}=require('../../middleware/require-branch-context');
+const {validate}=require('../../middleware/validate');
+const {asyncHandler}=require('../../utils/async-handler');
+const service=require('./donation.service');
+const {collectionSchema}=require('./donation.schemas');
+const router=express.Router();
+router.use(authenticate,requireBranchContext,requirePermission('donation.collection.record'));
+router.get('/',asyncHandler(async(req,res)=>res.json({data:await service.listScoped(req.auth.organizationPublicId,req.auth.branchPublicId),meta:{requestId:req.id}})));
+router.post('/',validate(collectionSchema),asyncHandler(async(req,res)=>res.status(201).json({data:await service.collect(req.body,req.auth.organizationPublicId,req.auth.branchPublicId,req.auth.userId),meta:{requestId:req.id}})));
+module.exports={donationRoutes:router};

@@ -94,3 +94,12 @@ All organization-scoped requests require a bearer access token and `X-Organizati
 - Suspending/ending a membership revokes that member's active organization role assignments. Suspending/closing an organization or branch revokes the corresponding scoped role assignments; reactivation does not silently restore privileges.
 - Clinical donor eligibility, collection, testing, component release, compatibility, stock reservation, issue, dispatch and delivery transitions are not implemented by these CRUD endpoints. They require separate qualified clinical/operational governance and transactional workflows.
 - Password reset, MFA, API-client authentication, full CSRF protection for future cookie-authenticated state-changing routes, and production notification delivery remain future work.
+
+
+## Donor appointment and collection workflows
+
+- Donors can view available future slots, book their own appointments, list appointments and cancel future pending/confirmed bookings.
+- Blood-bank staff with explicit appointment permissions can create slots, list branch appointments and perform state-checked transitions.
+- Slot capacity and donor overlap checks run within MySQL transactions with row locks.
+- Authorized assessors can append an assessment to a checked-in appointment with a protocol version. The API records an assessor-supplied outcome; it does not calculate clinical eligibility.
+- Collection requires a checked-in appointment and the latest assessment for that appointment to be ELIGIBLE. Donation, unit creation and appointment completion are transactional. Every newly collected unit starts in QUARANTINED state; laboratory testing and authorized release are separate workflows.

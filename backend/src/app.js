@@ -14,6 +14,8 @@ const { healthRoutes } = require('./modules/health/health.routes');
 const { authRoutes } = require('./modules/auth/auth.routes');
 const { organizationRoutes } = require('./modules/organizations/organization.routes');
 const { donorRoutes } = require('./modules/donors/donor.routes');
+const { appointmentRoutes } = require('./modules/appointments/appointment.routes');
+const { donationRoutes } = require('./modules/donations/donation.routes');
 
 const app = express();
 if (env.trustProxy) app.set('trust proxy', 1);
@@ -36,6 +38,8 @@ app.use('/health', healthRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/organizations', organizationRoutes);
 app.use('/api/v1/donors', donorRoutes);
+app.use('/api/v1/appointments', appointmentRoutes);
+app.use('/api/v1/donations', donationRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
