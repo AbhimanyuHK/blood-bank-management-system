@@ -218,7 +218,7 @@ All tables below use InnoDB. Unless stated otherwise, include BIGINT UNSIGNED pr
 **donor_appointments**
 - id PK; public_id CHAR(36) UNIQUE; donor_id FK donors; branch_id FK blood_bank_branches; slot_id FK donor_appointment_slots; appointment_start_at and appointment_end_at DATETIME(3); status VARCHAR(24); coordinator_user_id FK users nullable; cancellation_reason VARCHAR(500) nullable; notes TEXT nullable; timestamps.
 - A composite FK (slot_id, branch_id) ensures the appointment branch matches the slot branch. A composite unique key (id, donor_id) supports assessment integrity.
-- Booking service must lock the slot row in a MySQL transaction, re-check that it is OPEN, count appointments occupying capacity, and insert only if capacity remains. Cancellation/rejection/no-show handling and capacity semantics must be explicit in service logic. Do not rely on a pre-booking availability GET to guarantee capacity.
+- Booking service must lock the slot row in a MySQL transaction, re-check that it is OPEN, count capacity-consuming appointments, and insert only if capacity remains. PENDING, CONFIRMED, CHECKED_IN, COMPLETED, and NO_SHOW consume a slot; CANCELLED and REJECTED do not. Every booking and cancellation path must lock the same slot row and use these same statuses. Do not rely on a pre-booking availability GET to guarantee capacity. Slot creation must reject overlapping active slots for the same branch unless an explicitly approved scheduling policy permits them.
 - The appointment times are persisted as a booking snapshot; the service must set them from the selected slot and must not accept arbitrary client-provided times.
 
 **donor_assessments**
