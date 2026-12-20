@@ -1,0 +1,118 @@
+# Blood Bank Management System
+
+A centralized platform connecting blood donors, blood banks, hospitals, and hospital information systems.
+
+## Technology Stack
+
+- **Frontend:** Next.js with JavaScript
+- **Backend:** Node.js and Express.js with JavaScript
+- **Database:** MySQL 8.0.16+ using raw SQL scripts
+- **Database driver:** mysql2
+- **API:** REST with OpenAPI/Swagger
+- **Authentication and authorization:** JWT, refresh-token rotation, and role-based access control
+
+The project uses JavaScript only. SQL files are the source of truth for database schema changes; no ORM or Prisma is used.
+
+## Run on Windows
+
+### Prerequisites
+
+Install the following:
+
+- Node.js 22 or later
+- npm (included with Node.js)
+- MySQL Server 8.0.16 or later
+- Git
+
+Confirm Node.js and npm are available in PowerShell:
+
+```powershell
+node --version
+npm --version
+```
+
+### 1. Clone the repository
+
+```powershell
+git clone https://github.com/AbhimanyuHK/blood-bank-management-system.git
+cd blood-bank-management-system
+```
+
+### 2. Configure environment variables
+
+Create your local environment file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Open `.env` and configure your MySQL connection details. Set the database name to `blood_bank`.
+
+- `DB_USER` and `DB_PASSWORD`: application/runtime database account.
+- `DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD`: database account used to create the database and apply schema migrations.
+
+The migration account needs the required database and DDL permissions. If migration credentials are omitted, the runner falls back to `DB_USER` and `DB_PASSWORD`; use a suitably privileged account for initial setup. Never commit your real `.env` file or credentials.
+
+### 3. Install dependencies
+
+```powershell
+npm install
+```
+
+### 4. Review migration status
+
+The status and dry-run commands are read-only. They expect the database and migration ledger to have already been created.
+
+```powershell
+npm run db:migrate:status
+npm run db:migrate:dry-run
+```
+
+### 5. Create the database and apply migrations
+
+Run:
+
+```powershell
+npm run db:migrate
+```
+
+The migration runner executes `database/00_create_database.sql` first, then applies pending SQL files from `database/migrations/` in version order.
+
+### 6. Verify migration status
+
+```powershell
+npm run db:migrate:status
+```
+
+### Migration safety notes
+
+- Run migrations against a development database first; do not run unverified migrations directly against production.
+- Back up the database before applying schema changes.
+- MySQL DDL statements may implicitly commit. If a migration fails, inspect the actual database state and repair it with a forward migration; do not assume the entire file was rolled back or blindly rerun it.
+- Do not edit migration files that have already been applied. Add a new versioned migration for subsequent schema changes.
+- The migration runner records SHA-256 checksums for successfully applied migrations and detects changes to recorded migration files.
+
+## Repository Structure
+
+```text
+database/
+  00_create_database.sql
+  migrations/
+  procedures/
+  functions/
+  triggers/
+  views/
+  seed/
+document/
+scripts/
+  migrate.js
+package.json
+.env.example
+readme.md
+```
+
+See the `document/` directory for the high-level design, low-level design, database ER diagram, role-permission matrix, and API specification.
+
+## Current Scope
+
+The repository currently contains the architecture/design documentation, SQL database bootstrap and versioned migrations, and the Node.js migration runner. The complete frontend and backend application workflows are not yet implemented.
