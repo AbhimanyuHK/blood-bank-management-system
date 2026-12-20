@@ -2,7 +2,7 @@
 
 Related: [HLD](./HIGH_LEVEL_DESIGN.md) · [LLD](./LOW_LEVEL_DESIGN.md)
 
-Status: Proposed logical model for MySQL 8.0+ InnoDB. V001 implements the users, credentials, refresh tokens, roles, permissions, role-permission mapping, organizations, organization memberships, and user-role assignments entities. The remaining domain entities are planned for later migrations. This diagram is not an executable migration. See the LLD for field-level definitions. Clinical and regulatory owners must approve domain-specific rules before production.
+Status: Proposed logical model for MySQL 8.0+ InnoDB. V001 implements users, credentials, refresh tokens, roles, permissions, role-permission mapping, organizations, organization memberships, and user-role assignments. V002 implements blood-bank profiles, blood-bank branches, hospital profiles, hospital departments, and branch-scoped role assignment references. The remaining domain entities are planned for later migrations. This diagram is not an executable migration. See the LLD for field-level definitions. Clinical and regulatory owners must approve domain-specific rules before production.
 
 ## 1. Core entity relationships
 
@@ -124,9 +124,10 @@ A request may contain multiple independently fulfillable items and may be partia
 ## 6. Migration implementation status
 
 - V001 creates the identity and access tables listed in the status note above and seeds the 14 built-in platform/organization role records plus the permission catalogue.
+- V002 creates blood_banks, blood_bank_branches, hospitals, and hospital_departments; it adds nullable branch_id to user_role_assignments.
 - V001 intentionally does not populate `role_permissions`; permission grants remain pending formal approval of the role/permission matrix.
-- `user_role_assignments.branch_id` and its foreign key are deferred to V002, after `blood_bank_branches` exists.
-- The remaining entities in this diagram are logical design targets and are not yet created by SQL migrations.
+- The V002 composite foreign key on (branch_id, organization_id) guarantees that a selected branch belongs to the role assignment's organization. The application must additionally validate organization type and role compatibility.
+- Entities beyond the V002 organization/facility scope remain logical design targets and are not yet created by SQL migrations.
 
 ## 7. MySQL implementation notes
 
