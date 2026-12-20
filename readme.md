@@ -125,9 +125,9 @@ readme.md
 
 See the `document/` directory for the high-level design, low-level design, database ER diagram, role-permission matrix, and API specification.
 
-## Current Scope
+## Current Application Surface
 
-The repository contains architecture/design documentation, SQL database bootstrap and versioned migrations, the Node.js migration runner, and an initial Express backend foundation. The full frontend and blood-bank domain workflows are not yet implemented.
+The repository includes a Next.js donor-facing portal for registration/sign-in, donor profile self-service, appointment slot lookup, booking and cancellation, plus the Express API and MySQL migration foundation. Organization onboarding, memberships, branch administration, donor assessment and quarantined collection are available through API endpoints. The database also contains schemas for laboratory, component processing, inventory, blood requests and distribution; those schemas do not imply that their operational API and portal workflows are complete.
 
 ## Backend Foundation
 
@@ -145,3 +145,45 @@ npm run dev
 ```
 
 The API defaults to `http://localhost:4000`. See [backend/README.md](./backend/README.md) and [backend/openapi.yaml](./backend/openapi.yaml) for the endpoint contract and security notes. Registration creates a `PENDING_VERIFICATION` account; activation/verification delivery is intentionally not bypassed by this foundation.
+
+
+## Web portal
+
+From a second PowerShell terminal:
+
+```powershell
+cd frontend
+Copy-Item .env.example .env.local
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. Run the Express API separately and allow the frontend origin in `CORS_ORIGINS`.
+
+## Manual GitHub validation
+
+The Product validation workflow is triggered only with `workflow_dispatch`. Pushes and pull requests do not start CI. Open GitHub Actions, select Product validation, and choose Run workflow to run backend tests/coverage, backend lint, frontend lint/build and repository policy checks.
+
+## Product readiness boundary
+
+Laboratory testing/review, component processing/release, stock management/reservation, hospital requests, issue/dispatch/delivery, API-client authentication and external integration delivery still need end-to-end API and portal implementation. Do not use the platform for clinical decisions or production blood distribution until qualified domain owners approve the protocols and the missing workflows are implemented and validated. User activation/verification delivery and role-to-permission grants also require explicit administrative and governance setup.
+
+
+## Web portal
+
+From a second PowerShell terminal:
+
+    cd frontend
+    Copy-Item .env.example .env.local
+    npm install
+    npm run dev
+
+Open http://localhost:3000. Run the Express API separately and allow the frontend origin in `CORS_ORIGINS`.
+
+## Manual GitHub validation
+
+The Product validation workflow is triggered only with `workflow_dispatch`. Pushes and pull requests do not start CI. Open GitHub Actions, select Product validation, and choose Run workflow to run backend tests/coverage, backend lint, frontend lint/build and repository policy checks.
+
+## Product readiness boundary
+
+Laboratory testing/review, component processing/release, stock management/reservation, hospital requests, issue/dispatch/delivery, API-client authentication and external integration delivery still need end-to-end API and portal implementation. Do not use the platform for clinical decisions or production blood distribution until qualified domain owners approve the protocols and the missing workflows are implemented and validated. User activation/verification delivery and role-to-permission grants also require explicit administrative and governance setup.
