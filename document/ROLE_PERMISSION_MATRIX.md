@@ -37,6 +37,8 @@ Status: Proposed baseline. Organization owners, clinical governance, privacy, an
 
 ## 3. Permission catalogue
 
+The V001 migration seeds these permission codes and the built-in role catalogue into MySQL. It deliberately does not create any role-to-permission grants in `role_permissions`. Grant assignments must be reviewed and approved before they are seeded or enabled in the application.
+
 | Permission code | Description |
 |---|---|
 | platform.organizations.manage | Create, suspend and configure organizations |
