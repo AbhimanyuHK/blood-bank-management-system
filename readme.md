@@ -50,8 +50,20 @@ Open `.env` and configure your MySQL connection details. Set the database name t
 
 - `DB_USER` and `DB_PASSWORD`: application/runtime database account.
 - `DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD`: database account used to create the database and apply schema migrations.
+- `DB_ALLOW_PUBLIC_KEY_RETRIEVAL`: set to `true` only when MySQL is running on the same Windows machine and `DB_HOST` is `localhost`, `127.0.0.1`, or `::1`. This is a local-development workaround for `sha256_password`; leave it `false` for remote databases and use verified TLS or a trusted server public key.
 
 The migration account needs the required database and DDL permissions. If migration credentials are omitted, the runner falls back to `DB_USER` and `DB_PASSWORD`; use a suitably privileged account for initial setup. Never commit your real `.env` file or credentials.
+
+### MySQL `sha256_password` authentication on local Windows
+
+If a migration command reports that `sha256_password` needs the server RSA public key, and MySQL is installed on this same machine, set this in `.env`:
+
+```dotenv
+DB_HOST=localhost
+DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true
+```
+
+Then retry the command. The runner rejects this setting for non-loopback hosts. For a remote MySQL server, do not enable public-key retrieval over an untrusted connection; configure verified TLS or provide the server's trusted RSA public key instead.
 
 ### 3. Install dependencies
 
