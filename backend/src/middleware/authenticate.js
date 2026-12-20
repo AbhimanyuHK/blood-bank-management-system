@@ -7,7 +7,7 @@ const { pool } = require('../database/pool');
 async function authenticate(req, res, next) {
   try {
     const header = req.get('authorization') || '';
-    const match = header.match(/^Bearer\\s+(.+)$/i);
+    const match = header.match(/^Bearer\s+(.+)$/i);
     if (!match) throw new HttpError(401, 'UNAUTHENTICATED', 'A valid access token is required.');
     let claims;
     try { claims = verifyAccessToken(match[1]); }
