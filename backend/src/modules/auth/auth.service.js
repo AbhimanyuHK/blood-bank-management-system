@@ -67,7 +67,7 @@ async function login(input) {
     [input.identifier, input.identifier]
   );
   const user = rows[0];
-  const valid = user ? await bcrypt.compare(input.password, user.credential_hash) : await bcrypt.compare(input.password, '$2b$12$C6UzMDM.H6dfI/f/IKcEe.4Q2n8jP9qv1V6YwM2z0s1x2n3b4c5d6');
+  const valid = user ? await bcrypt.compare(input.password, user.credential_hash) : await bcrypt.compare(input.password, '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy');
   if (!user || !valid) throw new HttpError(401, 'INVALID_CREDENTIALS', 'The supplied credentials are invalid.');
   if (user.account_status !== 'ACTIVE') throw new HttpError(403, 'ACCOUNT_NOT_ACTIVE', 'The account must be verified and activated before login.');
   const session = await issueSession(user);
