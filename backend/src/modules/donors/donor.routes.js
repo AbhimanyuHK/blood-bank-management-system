@@ -1,0 +1,16 @@
+'use strict';
+const express=require('express');
+const {authenticate}=require('../../middleware/authenticate');
+const {requirePermission}=require('../../middleware/require-permission');
+const {validate}=require('../../middleware/validate');
+const {asyncHandler}=require('../../utils/async-handler');
+const {HttpError}=require('../../utils/http-error');
+const {donorCreateSchema,donorUpdateSchema}=require('./donor.schemas');
+const service=require('./donor.service');
+const router=express.Router();
+router.use(authenticate);
+router.post('/me',requirePermission('donor.profile.create_own'),validate(donorCreateSchema),asyncHandler(async(req,res)=>res.status(201).json({data:await service.createOwn(req.auth.userId,req.body),meta:{requestId:req.id}})));
+router.get('/me',requirePermission('donor.profile.read_own'),asyncHandler(async(req,res)=>res.json({data:await service.getOwn(req.auth.userId),meta:{requestId:req.id}})));
+router.patch('/me',requirePermission('donor.profile.update_own'),validate(donorUpdateSchema),asyncHandler(async(req,res)=>res.json({data:await service.updateOwn(req.auth.userId,req.body),meta:{requestId:req.id}})));
+router.get('/:publicId',requirePermission('donor.profile.read_scoped'),asyncHandler(async(req,res)=>{if(!/^[0-9a-f-]{36}$/i.test(req.params.publicId))throw new HttpError(422,'VALIDATION_ERROR','A valid donor UUID is required.');res.json({data:await service.getScoped(req.params.publicId),meta:{requestId:req.id}});}));
+module.exports={donorRoutes:router};
