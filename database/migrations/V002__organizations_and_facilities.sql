@@ -44,8 +44,8 @@ CREATE TABLE blood_bank_branches (
   UNIQUE KEY uq_blood_bank_branches_id_org (id, organization_id),
   KEY ix_blood_bank_branches_org_status (organization_id, status),
   KEY ix_blood_bank_branches_city_status (city, status),
-  CONSTRAINT fk_blood_bank_branches_organization FOREIGN KEY (organization_id)
-    REFERENCES organizations(id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  CONSTRAINT fk_blood_bank_branches_blood_bank FOREIGN KEY (organization_id)
+    REFERENCES blood_banks(organization_id) ON UPDATE RESTRICT ON DELETE RESTRICT,
   CONSTRAINT chk_blood_bank_branches_status CHECK (status IN ('PENDING_APPROVAL','ACTIVE','SUSPENDED','CLOSED')),
   CONSTRAINT chk_blood_bank_branches_country CHECK (country_code IS NULL OR country_code REGEXP '^[A-Z]{2}$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
