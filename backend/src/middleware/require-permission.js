@@ -1,7 +1,7 @@
 'use strict';
 const {pool}=require('../database/pool');
 const {HttpError}=require('../utils/http-error');
-function requirePermission(permissionCode){
+function requirePermission(permissionCode,options={}){
  return async(req,res,next)=>{
   try{
    const organizationPublicId=req.get('x-organization-id')||null;
@@ -20,7 +20,8 @@ function requirePermission(permissionCode){
        OR (r.scope_type='ORGANIZATION' AND ? IS NOT NULL AND o.public_id=? AND o.status='ACTIVE' AND om.id IS NOT NULL
            AND (ura.branch_id IS NULL OR (? IS NOT NULL AND assigned_branch.public_id=? AND requested_branch.id=ura.branch_id)))
       )
-    LIMIT 1`,[branchPublicId,req.auth.userId,permissionCode,organizationPublicId,organizationPublicId,branchPublicId,branchPublicId]);
+      AND (? = FALSE OR ura.branch_id IS NULL)
+    LIMIT 1`,[branchPublicId,req.auth.userId,permissionCode,organizationPublicId,organizationPublicId,branchPublicId,branchPublicId,options.organizationWide===true]);
    if(!rows.length)throw new HttpError(403,'PERMISSION_DENIED','You do not have permission for this operation in the selected organization or branch.');
    req.auth.organizationPublicId=organizationPublicId;req.auth.branchPublicId=branchPublicId;
    next();
