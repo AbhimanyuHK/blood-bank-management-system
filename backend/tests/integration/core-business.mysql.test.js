@@ -1,10 +1,17 @@
 'use strict';
 const enabled=process.env.RUN_MYSQL_INTEGRATION==='true';
 const suite=enabled?describe:describe.skip;
+const request=require('supertest');
+const {app}=require('../../src/app');
 suite('core business MySQL schema integration',()=>{
  let pool;
  beforeAll(()=>{pool=require('../../src/database/pool').pool;});
  afterAll(async()=>{if(pool)await pool.end();});
+ test('HTTP readiness endpoint reaches the configured MySQL database',async()=>{
+  const response=await request(app).get('/health/ready');
+  expect(response.status).toBe(200);
+  expect(response.body.data.database).toBe('connected');
+ });
  test('V010 and V011 and core business tables are installed',async()=>{
   const [migrations]=await pool.execute("SELECT version,success FROM schema_migrations WHERE version IN ('V010','V011') ORDER BY version");
   expect(migrations.map(row=>row.version)).toEqual(['V010','V011']);
