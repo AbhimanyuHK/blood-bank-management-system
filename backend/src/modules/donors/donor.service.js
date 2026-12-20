@@ -4,7 +4,7 @@ const {HttpError}=require('../../utils/http-error');
 async function createOwn(userId,input){
  const [existing]=await pool.execute('SELECT id FROM donors WHERE user_id=? LIMIT 1',[userId]);
  if(existing[0])throw new HttpError(409,'DONOR_PROFILE_EXISTS','A donor profile already exists for this account.');
- let r;try{[r]=await pool.execute(`INSERT INTO donors (public_id,user_id,date_of_birth,sex_or_gender,blood_group,blood_group_source,donor_status,preferred_contact_method)
+ try{await pool.execute(`INSERT INTO donors (public_id,user_id,date_of_birth,sex_or_gender,blood_group,blood_group_source,donor_status,preferred_contact_method)
  VALUES (UUID(),?,?,?,?,?,'POTENTIAL',?)`,[userId,input.dateOfBirth||null,input.sexOrGender||null,input.bloodGroup||null,input.bloodGroup?'SELF_REPORTED':'UNKNOWN',input.preferredContactMethod]);}catch(error){if(error.code==='ER_DUP_ENTRY')throw new HttpError(409,'DONOR_PROFILE_EXISTS','A donor profile already exists for this account.');throw error;}
  return getOwn(userId);
 }
