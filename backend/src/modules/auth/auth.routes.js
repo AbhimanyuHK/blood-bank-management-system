@@ -7,6 +7,7 @@ const { validate } = require('../../middleware/validate');
 const { asyncHandler } = require('../../utils/async-handler');
 const { authLimiter } = require('../../middleware/rate-limiters');
 const { authenticate } = require('../../middleware/authenticate');
+const { trustedOrigin } = require('../../middleware/trusted-origin');
 
 const router = express.Router();
 
@@ -21,13 +22,13 @@ router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (re
   res.status(200).json({ data: { accessToken: result.accessToken, tokenType: 'Bearer' }, meta: { requestId: req.id } });
 }));
 
-router.post('/refresh', authLimiter, asyncHandler(async (req, res) => {
+router.post('/refresh', authLimiter, trustedOrigin, asyncHandler(async (req, res) => {
   const result = await service.rotateRefreshToken(req.cookies?.[service.REFRESH_COOKIE]);
   res.cookie(service.REFRESH_COOKIE, result.refreshToken, service.cookieOptions());
   res.status(200).json({ data: { accessToken: result.accessToken, tokenType: 'Bearer' }, meta: { requestId: req.id } });
 }));
 
-router.post('/logout', asyncHandler(async (req, res) => {
+router.post('/logout', trustedOrigin, asyncHandler(async (req, res) => {
   await service.logout(req.cookies?.[service.REFRESH_COOKIE]);
   res.clearCookie(service.REFRESH_COOKIE, { ...service.cookieOptions(), maxAge: undefined });
   res.status(204).end();
