@@ -104,6 +104,31 @@ paths:
       responses:
         '200': { description: Role catalogue }
         '403': { description: Permission denied }
+  /api/v1/organizations/{publicId}/status:
+    patch:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/OrganizationId'
+      summary: Approve, suspend or close an organization
+      description: Platform-level organization.approve permission required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [ACTIVE, SUSPENDED, CLOSED] }
+      responses:
+        '200': { description: Organization status updated }
+        '403': { description: Platform permission denied }
+        '404': { description: Organization not found }
   /api/v1/organizations/{publicId}:
     parameters:
       - name: publicId
@@ -132,6 +157,35 @@ paths:
         '200': { description: Updated organization profile }
         '403': { description: Permission denied }
         '422': { description: Invalid update }
+  /api/v1/organizations/{publicId}/branches/{branchPublicId}/status:
+    patch:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: branchPublicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      summary: Activate, suspend or close a blood bank branch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [ACTIVE, SUSPENDED, CLOSED] }
+      responses:
+        '200': { description: Branch status updated }
+        '403': { description: Permission denied }
+        '404': { description: Branch not found }
   /api/v1/organizations/{publicId}/branches:
     parameters:
       - name: publicId
