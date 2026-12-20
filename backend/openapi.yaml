@@ -1,27 +1,37 @@
 openapi: 3.1.0
 info:
   title: Blood Bank Management API
-  version: 0.1.0
-  description: Initial backend foundation. Domain workflow endpoints will be added after policy approval.
+  version: 0.2.0
+  description: >
+    JavaScript/Express API backed by MySQL and parameterized SQL. Organization
+    onboarding, membership, donor self-service and hospital departments are
+    implemented. Clinical eligibility, laboratory release, compatibility,
+    inventory reservation and distribution remain separate controlled workflows.
 servers:
   - url: http://localhost:4000
+    description: Local development
+tags:
+  - name: Health
+  - name: Authentication
+  - name: Organizations
+  - name: Donors
 paths:
   /health/live:
     get:
+      tags: [Health]
       summary: Process liveness
       responses:
-        '200':
-          description: API process is alive
+        '200': { description: API process is alive }
   /health/ready:
     get:
-      summary: Dependency readiness
+      tags: [Health]
+      summary: Database readiness
       responses:
-        '200':
-          description: Database is reachable
-        '503':
-          description: Database is unavailable
+        '200': { description: Database is reachable }
+        '503': { description: Database is unavailable }
   /api/v1/auth/register:
     post:
+      tags: [Authentication]
       summary: Register a pending user account
       requestBody:
         required: true
@@ -33,7 +43,7 @@ paths:
               properties:
                 fullName: { type: string, minLength: 2, maxLength: 160 }
                 email: { type: string, format: email }
-                phoneE164: { type: string, pattern: '^\+[1-9][0-9]{7,14}$' }
+                phoneE164: { type: string, pattern: '^\\+[1-9][0-9]{7,14}$' }
                 password: { type: string, minLength: 12, maxLength: 128 }
       responses:
         '201': { description: Account created in PENDING_VERIFICATION state }
@@ -41,6 +51,7 @@ paths:
         '422': { description: Validation error }
   /api/v1/auth/login:
     post:
+      tags: [Authentication]
       summary: Login an active user
       responses:
         '200': { description: Access token returned; refresh token set as HttpOnly cookie }
@@ -48,26 +59,352 @@ paths:
         '403': { description: Account not active }
   /api/v1/auth/refresh:
     post:
+      tags: [Authentication]
       summary: Rotate refresh token
       responses:
         '200': { description: New access token and refresh cookie }
         '401': { description: Invalid, expired, or reused refresh token }
   /api/v1/auth/logout:
     post:
+      tags: [Authentication]
       summary: Revoke current refresh token
       responses:
         '204': { description: Session revoked }
   /api/v1/auth/me:
     get:
-      security:
-        - bearerAuth: []
+      tags: [Authentication]
+      security: [{ bearerAuth: [] }]
       summary: Current authenticated identity
       responses:
         '200': { description: Authenticated identity }
         '401': { description: Missing or invalid access token }
+  /api/v1/organizations:
+    post:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      summary: Create a blood bank or hospital organization
+      description: Platform permission required. Creates a PENDING_APPROVAL organization and its matching profile in one transaction. The creator is added as an active member and receives the corresponding organization-admin role assignment; no role permissions are implicitly granted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganizationCreate' }
+      responses:
+        '201': { description: Organization created }
+        '403': { description: Permission denied }
+        '409': { description: Duplicate registration or facility identifier }
+        '422': { description: Invalid organization data }
+  /api/v1/organizations/roles:
+    get:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      summary: List active role definitions
+      responses:
+        '200': { description: Role catalogue }
+        '403': { description: Permission denied }
+  /api/v1/organizations/{publicId}:
+    parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - $ref: '#/components/parameters/OrganizationId'
+    get:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      summary: Read organization profile
+      responses:
+        '200': { description: Organization profile }
+        '403': { description: Tenant context or permission denied }
+        '404': { description: Organization not found }
+    patch:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      summary: Update organization profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganizationUpdate' }
+      responses:
+        '200': { description: Updated organization profile }
+        '403': { description: Permission denied }
+        '422': { description: Invalid update }
+  /api/v1/organizations/{publicId}/branches:
+    parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - $ref: '#/components/parameters/OrganizationId'
+      - $ref: '#/components/parameters/BranchId'
+    get:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      summary: List blood bank branches
+      description: Branch-scoped assignments receive only the selected branch; organization-wide assignments can list all branches.
+      responses:
+        '200': { description: Branch list }
+        '403': { description: Permission denied }
+    post:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      summary: Create a blood bank branch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BranchCreate' }
+      responses:
+        '201': { description: Branch created in PENDING_APPROVAL state }
+        '404': { description: Blood bank organization not found }
+        '409': { description: Branch code already exists }
+  /api/v1/organizations/{publicId}/memberships:
+    parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - $ref: '#/components/parameters/OrganizationId'
+    post:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      summary: Invite a user to an organization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userPublicId]
+              properties:
+                userPublicId: { type: string, format: uuid }
+      responses:
+        '201': { description: Membership created in INVITED state }
+        '403': { description: Permission denied }
+        '404': { description: Organization or user not found }
+        '409': { description: Active membership already exists }
+  /api/v1/organizations/{publicId}/memberships/{membershipId}:
+    parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: membershipId
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+      - $ref: '#/components/parameters/OrganizationId'
+    patch:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      summary: Activate, suspend or end a membership
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [ACTIVE, SUSPENDED, ENDED] }
+      responses:
+        '200': { description: Membership status updated }
+        '403': { description: Permission denied }
+        '404': { description: Membership not found }
+  /api/v1/organizations/{publicId}/role-assignments:
+    post:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/OrganizationId'
+      summary: Assign an organization role to an active member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userPublicId, roleCode]
+              properties:
+                userPublicId: { type: string, format: uuid }
+                roleCode: { type: string, maxLength: 60 }
+                branchPublicId: { type: string, format: uuid, nullable: true }
+      responses:
+        '201': { description: Role assignment created }
+        '403': { description: Permission denied }
+        '409': { description: Assignment already exists }
+        '422': { description: Invalid role, member or branch scope }
+  /api/v1/organizations/{publicId}/departments:
+    parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - $ref: '#/components/parameters/OrganizationId'
+    get:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      summary: List hospital departments
+      responses:
+        '200': { description: Hospital departments }
+        '403': { description: Permission denied }
+    post:
+      tags: [Organizations]
+      security: [{ bearerAuth: [] }]
+      summary: Create a hospital department
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [departmentCode, name]
+              properties:
+                departmentCode: { type: string, minLength: 1, maxLength: 40 }
+                name: { type: string, minLength: 2, maxLength: 120 }
+      responses:
+        '201': { description: Department created }
+        '404': { description: Hospital organization not found }
+        '409': { description: Department code already exists }
+  /api/v1/donors/me:
+    post:
+      tags: [Donors]
+      security: [{ bearerAuth: [] }]
+      summary: Create the authenticated user's donor profile
+      description: The profile starts as POTENTIAL. A self-reported blood group is not clinically verified and this endpoint does not determine donor eligibility.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DonorCreate' }
+      responses:
+        '201': { description: Donor profile created }
+        '409': { description: Donor profile already exists }
+        '422': { description: Invalid donor profile }
+    get:
+      tags: [Donors]
+      security: [{ bearerAuth: [] }]
+      summary: Read the authenticated user's donor profile
+      responses:
+        '200': { description: Own donor profile }
+        '404': { description: Donor profile not found }
+    patch:
+      tags: [Donors]
+      security: [{ bearerAuth: [] }]
+      summary: Update permitted own donor profile fields
+      description: Donor self-service cannot change donor status or blood group verification state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DonorUpdate' }
+      responses:
+        '200': { description: Updated donor profile }
+        '404': { description: Donor profile not found }
+  /api/v1/donors/{publicId}:
+    get:
+      tags: [Donors]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/OrganizationId'
+      summary: Read a donor record for an authorized operational purpose
+      responses:
+        '200': { description: Scoped donor record }
+        '403': { description: Permission denied }
+        '404': { description: Donor not found }
 components:
+  parameters:
+    OrganizationId:
+      name: X-Organization-Id
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+      description: Must match the organization UUID in the resource path.
+    BranchId:
+      name: X-Branch-Id
+      in: header
+      required: false
+      schema: { type: string, format: uuid }
+      description: Required for branch-scoped role assignments.
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  schemas:
+    OrganizationCreate:
+      type: object
+      required: [organizationType, legalName, displayName]
+      properties:
+        organizationType: { type: string, enum: [BLOOD_BANK, HOSPITAL] }
+        legalName: { type: string, minLength: 2, maxLength: 200 }
+        displayName: { type: string, minLength: 2, maxLength: 160 }
+        registrationNumber: { type: string, maxLength: 100, nullable: true }
+        email: { type: string, format: email, nullable: true }
+        phoneE164: { type: string, pattern: '^\\+[1-9][0-9]{7,14}$', nullable: true }
+        addressLine1: { type: string, maxLength: 200, nullable: true }
+        addressLine2: { type: string, maxLength: 200, nullable: true }
+        city: { type: string, maxLength: 100, nullable: true }
+        stateOrRegion: { type: string, maxLength: 100, nullable: true }
+        postalCode: { type: string, maxLength: 20, nullable: true }
+        countryCode: { type: string, pattern: '^[A-Z]{2}$', nullable: true }
+        timezone: { type: string, default: UTC }
+        licenseNumber: { type: string, maxLength: 100, nullable: true }
+        licenseValidUntil: { type: string, format: date, nullable: true }
+        facilityCode: { type: string, maxLength: 60, nullable: true }
+        facilityType: { type: string, enum: [GENERAL, MULTISPECIALTY, SPECIALTY, TEACHING, TRAUMA, OTHER] }
+    OrganizationUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        legalName: { type: string, minLength: 2, maxLength: 200 }
+        displayName: { type: string, minLength: 2, maxLength: 160 }
+        email: { type: string, format: email, nullable: true }
+        phoneE164: { type: string, nullable: true }
+        addressLine1: { type: string, nullable: true }
+        addressLine2: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        stateOrRegion: { type: string, nullable: true }
+        postalCode: { type: string, nullable: true }
+        countryCode: { type: string, nullable: true }
+        timezone: { type: string }
+    BranchCreate:
+      type: object
+      required: [branchCode, name]
+      properties:
+        branchCode: { type: string, minLength: 1, maxLength: 40 }
+        name: { type: string, minLength: 2, maxLength: 160 }
+        addressLine1: { type: string, nullable: true }
+        addressLine2: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        stateOrRegion: { type: string, nullable: true }
+        postalCode: { type: string, nullable: true }
+        countryCode: { type: string, pattern: '^[A-Z]{2}$', nullable: true }
+        timezone: { type: string, default: UTC }
+        contactEmail: { type: string, format: email, nullable: true }
+        contactPhoneE164: { type: string, nullable: true }
+    DonorCreate:
+      type: object
+      properties:
+        dateOfBirth: { type: string, format: date, nullable: true }
+        sexOrGender: { type: string, maxLength: 30, nullable: true }
+        bloodGroup: { type: string, enum: [A+, A-, B+, B-, AB+, AB-, O+, O-], nullable: true, description: Self-reported only }
+        preferredContactMethod: { type: string, enum: [EMAIL, SMS, PHONE, NONE], default: EMAIL }
+    DonorUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        dateOfBirth: { type: string, format: date, nullable: true }
+        sexOrGender: { type: string, maxLength: 30, nullable: true }
+        preferredContactMethod: { type: string, enum: [EMAIL, SMS, PHONE, NONE] }
