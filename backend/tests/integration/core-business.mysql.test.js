@@ -5,10 +5,10 @@ suite('core business MySQL schema integration',()=>{
  let pool;
  beforeAll(()=>{pool=require('../../src/database/pool').pool;});
  afterAll(async()=>{if(pool)await pool.end();});
- test('V010 and core business tables are installed',async()=>{
-  const [migration]=await pool.execute("SELECT version,success FROM schema_migrations WHERE version='V010' LIMIT 1");
-  expect(migration).toHaveLength(1);
-  expect(Boolean(migration[0].success)).toBe(true);
+ test('V010 and V011 and core business tables are installed',async()=>{
+  const [migrations]=await pool.execute("SELECT version,success FROM schema_migrations WHERE version IN ('V010','V011') ORDER BY version");
+  expect(migrations.map(row=>row.version)).toEqual(['V010','V011']);
+  expect(migrations.every(row=>Boolean(row.success))).toBe(true);
   const expected=['organizations','blood_banks','blood_bank_branches','hospitals','hospital_departments','organization_memberships','user_role_assignments','donors'];
   const [tables]=await pool.execute('SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('+expected.map(()=>'?').join(',')+')',expected);
   expect(tables.map(row=>row.table_name).sort()).toEqual(expected.sort());
