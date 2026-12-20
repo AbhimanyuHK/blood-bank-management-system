@@ -3,7 +3,7 @@ const express=require('express');
 const {authenticate}=require('../../middleware/authenticate');
 const {requirePermission}=require('../../middleware/require-permission');
 const {requirePlatformPermission}=require('../../middleware/require-platform-permission');
-const {matchOrganizationContext}=require('../../middleware/organization-context');
+const {matchOrganizationContext,matchBranchPathContext}=require('../../middleware/organization-context');
 const {validate}=require('../../middleware/validate');
 const {asyncHandler}=require('../../utils/async-handler');
 const {HttpError}=require('../../utils/http-error');
@@ -18,7 +18,7 @@ router.patch('/:publicId/status',idParam,matchOrganizationContext,requirePlatfor
 router.get('/:publicId',idParam,matchOrganizationContext,requirePermission('organization.read'),asyncHandler(async(req,res)=>res.json({data:await service.getOrganization(req.params.publicId),meta:{requestId:req.id}})));
 router.patch('/:publicId',idParam,matchOrganizationContext,requirePermission('organization.profile.manage'),validate(organizationUpdateSchema),asyncHandler(async(req,res)=>res.json({data:await service.updateOrganization(req.params.publicId,req.body),meta:{requestId:req.id}})));
 router.get('/:publicId/branches',idParam,matchOrganizationContext,requirePermission('branch.manage'),asyncHandler(async(req,res)=>res.json({data:await service.listBranches(req.params.publicId,req.auth.branchPublicId),meta:{requestId:req.id}})));
-router.patch('/:publicId/branches/:branchPublicId/status',idParam,matchOrganizationContext,requirePermission('branch.manage'),validate(branchStatusSchema),asyncHandler(async(req,res)=>res.json({data:await service.updateBranchStatus(req.params.publicId,req.params.branchPublicId,req.body.status),meta:{requestId:req.id}})));
+router.patch('/:publicId/branches/:branchPublicId/status',idParam,matchOrganizationContext,matchBranchPathContext,requirePermission('branch.manage'),validate(branchStatusSchema),asyncHandler(async(req,res)=>res.json({data:await service.updateBranchStatus(req.params.publicId,req.params.branchPublicId,req.body.status),meta:{requestId:req.id}})));
 router.post('/:publicId/branches',idParam,matchOrganizationContext,requirePermission('branch.manage'),validate(branchCreateSchema),asyncHandler(async(req,res)=>res.status(201).json({data:await service.createBranch(req.params.publicId,req.body),meta:{requestId:req.id}})));
 router.post('/:publicId/memberships',idParam,matchOrganizationContext,requirePermission('organization.members.manage'),validate(membershipCreateSchema),asyncHandler(async(req,res)=>res.status(201).json({data:await service.addMembership(req.params.publicId,req.body.userPublicId),meta:{requestId:req.id}})));
 router.patch('/:publicId/memberships/:membershipId',idParam,matchOrganizationContext,requirePermission('organization.members.manage'),validate(membershipStatusSchema),asyncHandler(async(req,res)=>{const id=Number(req.params.membershipId);if(!Number.isSafeInteger(id)||id<1)throw new HttpError(422,'VALIDATION_ERROR','membershipId must be a positive integer.');res.json({data:await service.updateMembership(req.params.publicId,id,req.body.status),meta:{requestId:req.id}});}));
