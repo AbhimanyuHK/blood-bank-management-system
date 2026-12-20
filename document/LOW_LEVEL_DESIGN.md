@@ -119,7 +119,13 @@ The database is managed exclusively through raw MySQL SQL scripts. Do not introd
 
 - `database/00_create_database.sql` creates the `blood_bank` database and `schema_migrations` ledger; it remains the first setup script.
 - `V001__identity_and_access.sql` creates the first identity/access tables and seeds role and permission catalogues. It does not assign permissions to roles; grants require approval of the role/permission matrix.
-- Ordered schema changes live under `database/migrations/` using names such as `V001__identity_and_access.sql`.
+- Ordered schema changes live under `database/migrations/`. V001-V009 are implemented as SQL files: identity/access; organizations/facilities; donors/appointments; donations/collection; laboratory/components; inventory/movements/transfers; requests/reservations; issue/distribution; integrations/audit/documents/notifications.
+- V004 enforces donation branch/organization scope and, when an appointment is supplied, donor and branch consistency. Collected units default to QUARANTINED.
+- V005 creates lab samples, versioned test catalogue entries, test runs, components, component test results, and release-decision history. Components default to QUARANTINED.
+- V006 creates branch-scoped inventory locations, movements, adjustments, and transfer records; it adds the component storage-location reference.
+- V007 creates public/hospital requests, request items, review/status history, and stock reservations. A generated unique active-component key prevents two ACTIVE reservations for one component.
+- V008 creates issue, issue-line, dispatch, and delivery-confirmation records. A component can appear in at most one issue line.
+- V009 creates API clients/scopes/secrets, idempotency, webhooks, private document metadata, notifications, audit logs, and the transactional outbox.
 - Stored procedures, functions, triggers, views, and seed/reference data live in their dedicated `database/` subdirectories.
 - The backend uses the `mysql2` package with a connection pool and parameterized queries.
 - Repositories own SQL statements; services own business rules and transaction boundaries.
