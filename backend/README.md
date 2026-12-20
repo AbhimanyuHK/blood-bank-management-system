@@ -69,7 +69,9 @@ The MySQL integration suite is intentionally opt-in. It performs read-only check
 | GET | `/api/v1/auth/me` | Current authenticated identity |
 | POST | `/api/v1/organizations` | Create blood bank or hospital (platform permission) |
 | GET/PATCH | `/api/v1/organizations/:publicId` | Read/update organization |
+| PATCH | `/api/v1/organizations/:publicId/status` | Platform approval/suspension/closure |
 | GET/POST | `/api/v1/organizations/:publicId/branches` | List/create blood bank branches |
+| PATCH | `/api/v1/organizations/:publicId/branches/:branchPublicId/status` | Activate/suspend/close a branch |
 | POST | `/api/v1/organizations/:publicId/memberships` | Invite a user |
 | PATCH | `/api/v1/organizations/:publicId/memberships/:membershipId` | Change membership status |
 | POST | `/api/v1/organizations/:publicId/role-assignments` | Assign a role to an active member |
