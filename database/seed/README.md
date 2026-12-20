@@ -1,27 +1,38 @@
-# Seed and development bootstrap scripts
+# Development/test demo data
 
-The migration runner does not automatically grant roles permissions or activate users.
+All accounts below are synthetic and must only be used on isolated development/test databases.
 
-## Development-only administrator bootstrap
+Set in the repository-root `.env`:
+```env
+APP_ENV=development
+DB_SEED_DEMO_DATA=true
+# Optional password override:
+DEMO_TEST_PASSWORD=BloodBankDemo!2026
+```
+Then run `npm run db:migrate`. The migration runner applies pending migrations and invokes the seed after migrations. To seed again independently, run `npm run db:seed:demo`. Both paths are idempotent. Set `DB_SEED_DEMO_DATA=false` to disable seeding. Production and any `NODE_ENV=production` process are rejected.
 
-1. Register a user through the web portal.
-2. Edit `development_bootstrap.sql` and replace the email placeholder.
-3. Execute it only against a disposable development database.
-4. Execute `dev_role_permissions.sql` to install the sample role-permission matrix.
-5. Log in again. The user is now the development platform administrator.
+Default password for all accounts: **BloodBankDemo!2026**. Password hashes are generated with bcryptjs (12 rounds); plaintext is not stored.
 
-This bootstrap bypasses normal account verification and self-assigns platform administration. Never run it in production or a shared environment.
+| Role | Username |
+|---|---|
+| Platform administrator | platform.admin@bloodbank.test |
+| Blood bank administrator | bb.admin@bloodbank.test |
+| Blood bank staff | bb.staff@bloodbank.test |
+| Donor coordinator | donor.coordinator@bloodbank.test |
+| Medical officer | medical.officer@bloodbank.test |
+| Lab technician | lab.tech@bloodbank.test |
+| Inventory manager | inventory.manager@bloodbank.test |
+| Dispatch staff | dispatch.staff@bloodbank.test |
+| Compliance auditor | compliance@bloodbank.test |
+| Hospital administrator | hospital.admin@bloodbank.test |
+| Hospital coordinator | hospital.coordinator@bloodbank.test |
+| Doctor | doctor@bloodbank.test |
+| Hospital staff | hospital.staff@bloodbank.test |
+| Public donor | donor.one@bloodbank.test |
+| Public requester | requester@bloodbank.test |
 
-## Configure a blood-bank workflow for testing
+Creates one active demo blood bank and branch, one active hospital and Emergency Department, scoped memberships/roles, and one potential donor whose blood group is unknown. Public users receive no administrative role.
 
-1. Use the platform administrator to create a blood-bank organization.
-2. Approve the organization.
-3. Create a branch and activate it.
-4. Use the owner membership created with the organization to assign operational roles to other active users.
-5. Configure approved lab test catalogue entries using `lab_test_catalog_template.sql`; leave entries DRAFT until the qualified laboratory owner approves them.
-6. Assign branch-scoped roles and provide the branch/organization UUIDs to the Operations workspace.
+No clinical assessment, lab result, component release, inventory stock, appointment, patient, request, or dispatch is fabricated. Create those through the application's business workflows and authorized clinical policy.
 
-`dev_role_permissions.sql` is a sample convenience matrix, not a production governance approval. Review `document/ROLE_PERMISSION_MATRIX.md` and customize it before use in any real environment.
-
-
-The V013 migration adds public UUIDs to inventory locations, laboratory test runs and component test results. Use those UUIDs in API paths; internal numeric primary keys are not public API identifiers.
+Seeded demo user credentials are reset to the configured demo password on each seed run. Existing non-demo users are not modified. These well-known credentials are never suitable for production.

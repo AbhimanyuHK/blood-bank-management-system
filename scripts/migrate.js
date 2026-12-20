@@ -4,6 +4,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
 const mysql = require('mysql2/promise');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -82,6 +83,15 @@ async function printStatus(connection, migrations) {
   console.log('\n* APPLIED with no stored checksum: original SQL cannot be verified automatically.');
 }
 
+function runDemoSeedIfEnabled() {
+  if (process.env.DB_SEED_DEMO_DATA !== 'true') return;
+  if (!['development','test'].includes(process.env.APP_ENV) || process.env.NODE_ENV === 'production') {
+    throw new Error('Demo seeding requires APP_ENV=development or test and is forbidden in production.');
+  }
+  const result = spawnSync(process.execPath, [path.join(ROOT,'scripts','seed-demo-data.js')], {cwd:ROOT,env:process.env,stdio:'inherit'});
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error('Demo seed failed.');
+}
 async function main() {
   const args = new Set(process.argv.slice(2));
   const statusOnly = args.has('--status');
@@ -147,6 +157,7 @@ async function main() {
 
     if (pending.length === 0) {
       console.log('\nDatabase schema is already up to date.');
+      runDemoSeedIfEnabled();
       return;
     }
 
@@ -174,6 +185,7 @@ async function main() {
 
     console.log('\nAll pending migrations completed.');
     await printStatus(connection, migrations);
+    runDemoSeedIfEnabled();
   } finally {
     await connection.end();
   }
