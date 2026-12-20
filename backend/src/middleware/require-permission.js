@@ -13,11 +13,11 @@ function requirePermission(permissionCode){
     JOIN permissions p ON p.id=rp.permission_id
     LEFT JOIN organizations o ON o.id=ura.organization_id
     LEFT JOIN organization_memberships om ON om.organization_id=ura.organization_id AND om.user_id=ura.user_id AND om.membership_status='ACTIVE'
-    LEFT JOIN blood_bank_branches assigned_branch ON assigned_branch.id=ura.branch_id AND assigned_branch.organization_id=ura.organization_id
-    LEFT JOIN blood_bank_branches requested_branch ON requested_branch.public_id=? AND requested_branch.organization_id=o.id
+    LEFT JOIN blood_bank_branches assigned_branch ON assigned_branch.id=ura.branch_id AND assigned_branch.organization_id=ura.organization_id AND assigned_branch.status='ACTIVE'
+    LEFT JOIN blood_bank_branches requested_branch ON requested_branch.public_id=? AND requested_branch.organization_id=o.id AND requested_branch.status='ACTIVE'
     WHERE ura.user_id=? AND ura.revoked_at IS NULL AND p.code=?
       AND ((r.scope_type='PLATFORM' AND ura.organization_id IS NULL AND ura.branch_id IS NULL)
-       OR (r.scope_type='ORGANIZATION' AND ? IS NOT NULL AND o.public_id=? AND om.id IS NOT NULL
+       OR (r.scope_type='ORGANIZATION' AND ? IS NOT NULL AND o.public_id=? AND o.status='ACTIVE' AND om.id IS NOT NULL
            AND (ura.branch_id IS NULL OR (? IS NOT NULL AND assigned_branch.public_id=? AND requested_branch.id=ura.branch_id)))
       )
     LIMIT 1`,[branchPublicId,req.auth.userId,permissionCode,organizationPublicId,organizationPublicId,branchPublicId,branchPublicId]);
