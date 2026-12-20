@@ -2,7 +2,7 @@
 
 Related: [HLD](./HIGH_LEVEL_DESIGN.md) · [LLD](./LOW_LEVEL_DESIGN.md)
 
-Status: Proposed logical model for MySQL 8.0+ InnoDB. V001 implements users, credentials, refresh tokens, roles, permissions, role-permission mapping, organizations, organization memberships, and user-role assignments. V002 implements blood-bank profiles, blood-bank branches, hospital profiles, hospital departments, and branch-scoped role assignment references. The remaining domain entities are planned for later migrations. This diagram is not an executable migration. See the LLD for field-level definitions. Clinical and regulatory owners must approve domain-specific rules before production.
+Status: Logical model for MySQL 8.0+ InnoDB, with SQL migrations V001-V009 committed. The ER diagram describes the full target data model; the versioned migration scripts are the executable schema artifacts. The scripts have not yet been confirmed against the user's MySQL instance. Clinical and regulatory owners must approve domain-specific rules before production.
 
 ## 1. Core entity relationships
 
@@ -133,7 +133,13 @@ A request may contain multiple independently fulfillable items and may be partia
 - V003 creates donors, donor_consents, donor_appointment_slots, donor_appointments, and donor_assessments.
 - V001 intentionally does not populate `role_permissions`; permission grants remain pending formal approval of the role/permission matrix.
 - The V002 composite foreign key on (branch_id, organization_id) guarantees that a selected branch belongs to the role assignment's organization. The application must additionally validate organization type and role compatibility.
-- Entities beyond the V003 donor and appointment scope remain logical design targets and are not yet created by SQL migrations.
+- V004 creates donations and collected_units, with branch/organization and optional appointment donor/branch integrity.
+- V005 creates lab_samples, lab_test_catalog, lab_test_runs, components, component_test_results, and component_release_decisions.
+- V006 creates inventory_locations, inventory_movements, inventory_adjustments, and inventory_transfers/lines; components gain a storage-location reference.
+- V007 creates blood_requests, blood_request_items, request_status_history, request_reviews, and stock_reservations.
+- V008 creates blood_issues, issue_lines, dispatches, and delivery_confirmations.
+- V009 creates API integration records, webhooks, documents, notifications, audit_logs, and outbox_events.
+- The migration scripts are committed but not yet executed or integration-tested against a MySQL server. Apply in order in a development database first.
 
 ## 7. MySQL implementation notes
 
