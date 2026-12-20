@@ -90,6 +90,7 @@ All organization-scoped requests require a bearer access token and `X-Organizati
 - New organizations and blood bank branches start in `PENDING_APPROVAL`. This API does not silently activate regulated organizations.
 - Public donor endpoints operate only on the authenticated user's own profile. A self-reported blood group is not a verified laboratory result and donor status remains `POTENTIAL`.
 - Role definitions and permission codes are seeded, but role-to-permission grants are deliberately absent until the matrix is approved. Deny-by-default authorization is expected.
-- Branch assignments cannot be used as organization-wide access. A branch-scoped role must supply the matching `X-Branch-Id`; branch listings are filtered to that branch.
+- Branch assignments cannot be used as organization-wide access. A branch-scoped role must supply the matching `X-Branch-Id`; branch listings are filtered to that branch. Organization membership, role assignment, organization profile and hospital department administration require organization-wide assignments.
+- Suspending/ending a membership revokes that member's active organization role assignments. Suspending/closing an organization or branch revokes the corresponding scoped role assignments; reactivation does not silently restore privileges.
 - Clinical donor eligibility, collection, testing, component release, compatibility, stock reservation, issue, dispatch and delivery transitions are not implemented by these CRUD endpoints. They require separate qualified clinical/operational governance and transactional workflows.
 - Password reset, MFA, API-client authentication, full CSRF protection for future cookie-authenticated state-changing routes, and production notification delivery remain future work.
