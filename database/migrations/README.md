@@ -45,7 +45,7 @@ npm run db:migrate:dry-run
 npm run db:migrate
 ```
 
-The runner calculates a SHA-256 checksum for each SQL file and stores it after successful execution. Already-applied migrations with matching checksums are skipped. If an older/manual run left a ledger row with a NULL checksum, the runner warns and skips it because it cannot prove which file contents were applied.
+The status and dry-run commands are read-only and expect the database and migration ledger to exist already. The normal migration command runs the bootstrap SQL automatically before applying migrations. The runner calculates a SHA-256 checksum for each SQL file and stores it after successful execution. Already-applied migrations with matching checksums are skipped. If an older/manual run left a ledger row with a NULL checksum, the runner warns and skips it because it cannot prove which file contents were applied.
 
 The runner intentionally stops at the first error. Because MySQL DDL can implicitly commit, inspect the database and ledger before attempting any repair or rerun. Do not edit a migration that has been applied; create a new forward migration instead.
 
