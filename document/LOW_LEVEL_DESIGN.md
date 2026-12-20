@@ -58,7 +58,7 @@ Request flow: Express middleware → authentication → organization/branch auth
 
 Use a common organizations table with organization_type values BLOOD_BANK or HOSPITAL. Blood bank and hospital profile tables extend the organization. A blood bank has one or more branches. Hospital departments are optional.
 
-Every tenant-owned record carries organization_id and, where applicable, branch_id. A hospital request belongs to the requesting hospital. Stock and fulfilment belong to the supplying blood bank.
+Every tenant-owned record carries organization_id and, where applicable, branch_id. A hospital request belongs to the requesting hospital. Stock and fulfilment belong to the supplying blood bank. V002 implements blood-bank and hospital profile tables, blood-bank branches, and hospital departments. Role assignments may optionally be branch-scoped; the composite foreign key ensures the branch belongs to the same organization_id recorded on the assignment. Organization-type/profile consistency and role-to-organization compatibility remain service-layer authorization checks.
 
 ### 3.2 User model
 
@@ -606,7 +606,7 @@ Release acceptance:
 ## 15. Implementation sequence
 
 1. Resolve operating model, clinical, privacy, and approval decisions.
-2. Apply and verify `V001__identity_and_access.sql`; then implement V002 for organization profiles and facilities, including branch-scoped role assignment foreign keys.
+2. Apply and verify V001 and V002 migrations; then implement authentication, memberships, roles, and permission middleware.
 3. Implement authentication, memberships, roles, and permission middleware.
 4. Implement donor profiles, consent, appointment slots, and booking.
 5. Implement collection, unit identifiers, samples, and laboratory records.
