@@ -1,35 +1,60 @@
 # Versioned schema migrations
 
-Place ordered schema-change scripts here. Suggested initial sequence:
+Apply scripts in strict order to the `blood_bank` database. Run `database/00_create_database.sql` first, then V001 through V009 in numeric order. Each migration inserts its version into `schema_migrations` only after its DDL/DML statements complete.
 
-- `V001__identity_and_access.sql`
-- `V002__organizations_and_facilities.sql`
-- `V003__donors_and_appointments.sql`
-- `V004__donations_and_collection.sql`
-- `V005__laboratory_and_components.sql`
-- `V006__inventory_and_reservations.sql`
-- `V007__blood_requests.sql`
-- `V008__issue_and_distribution.sql`
-- `V009__integrations_audit_and_notifications.sql`
+## Migration inventory
 
-`V001__identity_and_access.sql`, `V002__organizations_and_facilities.sql`, and `V003__donors_and_appointments.sql` are implemented. V004–V009 are planned filenames, not implemented migrations. Review each migration before applying it. Record applied versions in `schema_migrations`; do not modify an applied file.
+| Version | File | Scope |
+|---|---|---|
+| V001 | `V001__identity_and_access.sql` | Users, credentials, roles, permissions, organizations and memberships |
+| V002 | `V002__organizations_and_facilities.sql` | Blood banks, branches, hospitals, departments and branch-scoped roles |
+| V003 | `V003__donors_and_appointments.sql` | Donors, consent, appointment slots, appointments and assessments |
+| V004 | `V004__donations_and_collection.sql` | Donation events and quarantined collected units |
+| V005 | `V005__laboratory_and_components.sql` | Lab samples/catalog/runs, components, test results and release decisions |
+| V006 | `V006__inventory_and_reservations.sql` | Inventory locations, component location, movements, adjustments and transfers |
+| V007 | `V007__blood_requests.sql` | Public/hospital requests, request items, reviews, status history and stock reservations |
+| V008 | `V008__issue_and_distribution.sql` | Blood issues, issue lines, dispatches and delivery confirmations |
+| V009 | `V009__integrations_audit_and_notifications.sql` | API clients, idempotency, webhooks, documents, notifications, audit and outbox |
 
-## V001 scope and notes
+All planned V001-V009 migration files are now present. The V006 filename retains the original planned name; stock reservations are created in V007 because they depend on request items created there.
 
-V001 creates `users`, `user_credentials`, `refresh_tokens`, `roles`, `permissions`, `role_permissions`, `organizations`, `organization_memberships`, and `user_role_assignments`. It seeds built-in role and permission catalogue rows but intentionally does not grant permissions to roles. Those grants require explicit approval of the role/permission matrix. `branch_id` on role assignments is added in V002 with a composite foreign key to enforce branch/organization ownership. The application must still validate role scope (platform versus organization), organization type, membership, and whether the selected role is valid for a blood-bank branch.
+## Apply and verify
 
+1. Back up the database.
+2. Confirm the target schema is `blood_bank` and MySQL is 8.0.16 or newer.
+3. Apply the bootstrap, then each migration once, in ascending order.
+4. Stop on the first error. Do not blindly rerun a partially executed DDL migration.
+5. Inspect actual tables and constraints, repair forward with a reviewed script, then record the migration only after verification.
 
-## V002 scope and notes
+Check recorded versions:
 
-V002 creates blood_banks and hospitals as one-to-one organization profile tables, plus blood_bank_branches and hospital_departments. It adds nullable branch_id to user_role_assignments. A composite foreign key from (branch_id, organization_id) to the branch's unique (id, organization_id) key prevents assigning a branch from another organization. A CHECK constraint requires organization_id whenever branch_id is populated.
+```sql
+USE blood_bank;
+SELECT version, description, success, installed_at
+FROM schema_migrations
+ORDER BY version;
+```
 
-The migration does not enforce that a profile's organization has the matching organization_type, nor that an assigned role is appropriate for that organization or branch. The organization and authorization services must enforce those rules. Apply V002 only after V001. MySQL DDL can implicitly commit; take a backup and inspect the schema before using forward-repair steps if execution is interrupted.
+Check created tables:
 
+```sql
+SELECT table_name
+FROM information_schema.tables
+WHERE table_schema = 'blood_bank'
+  AND table_type = 'BASE TABLE'
+ORDER BY table_name;
+```
 
-## V003 scope and notes
+## Important operating notes
 
-V003 creates donor profiles, consent history, branch appointment slots, donor appointments, and donor assessment history. Donor profiles are one-to-one with user accounts; a public account does not automatically become a donor. Self-reported blood group is explicitly distinguished from verified blood group.
-
-Appointment capacity is enforced by the booking service using a transaction that locks the selected slot row, checks slot status and remaining capacity, then inserts the appointment. All booking/cancellation operations must use the same locking and capacity rules. Appointment branch and slot branch consistency is enforced by a composite foreign key. Assessment-to-appointment donor consistency is also enforced by a composite foreign key.
-
-The migration does not define clinical eligibility rules, consent policy, donor deferral criteria, appointment capacity policy, or clinical verification procedures. These require blood-bank domain-owner approval. Apply only after V001 and V002. MySQL DDL may implicitly commit; back up first and use forward repairs if interrupted.
+- These scripts have been committed to the repository; they have **not** been executed or integration-tested against your MySQL instance. Apply them in a development database first.
+- MySQL DDL may implicitly commit. A failed migration may leave some tables or indexes created even when its ledger row is absent. Inspect before forward repair; do not assume rollback will undo DDL.
+- Migration checksums are currently NULL placeholders in the ledger inserts. Before adopting automated migration execution, calculate and persist SHA-256 checksums in a reviewed migration runner.
+- Do not edit a migration after it has been applied to a shared environment. Add a new forward migration.
+- V001 intentionally does not grant permissions through `role_permissions`. Populate role grants only after the role/permission matrix receives explicit approval.
+- Organization type/profile consistency, role compatibility, membership scope and branch authorization require service-layer checks in addition to foreign keys.
+- Clinical eligibility, test catalogues, test interpretation, compatibility, release, storage, transport, issue and recall policies require qualified blood-bank and regulatory approval.
+- A component starts in `QUARANTINED`; collection or test entry does not make it available. Only an authorized release workflow under an approved protocol may release stock.
+- Inventory reservation must lock and re-check the request item and component in a MySQL transaction. The unique active-component key is a final concurrency guard, not a replacement for service validation.
+- Cross-organization transfers remain disabled until governance, licensing, custody and receiving controls are approved.
+- Keep personal and clinical data minimized, tenant-scoped and access-restricted. Store document bytes in private object storage, not a public web directory.
