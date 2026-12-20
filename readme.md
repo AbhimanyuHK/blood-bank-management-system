@@ -81,6 +81,56 @@ Open http://localhost:3000. The frontend uses NEXT_PUBLIC_API_BASE_URL to reach 
 
 The web portal includes donor, request and operations workspaces. Organization onboarding and member administration endpoints are API-driven; the repository does not yet provide a polished visual admin console for every organization-management action.
 
+## Demo users and sample data (development/test only)
+
+The repository includes 15 ready-to-use demo accounts covering platform administration, blood-bank operations, hospital roles, donors and public requesters. The idempotent seed also creates a demo blood bank, branch, hospital, Emergency Department, scoped memberships/roles and a potential donor.
+
+1. Ensure the root `.env` points to your local `blood_bank` database and has the migration credentials configured.
+2. Enable the demo seed explicitly in the root `.env`:
+
+~~~env
+APP_ENV=development
+DB_SEED_DEMO_DATA=true
+~~~
+
+3. Apply migrations and seed the demo data:
+
+~~~powershell
+npm run db:migrate
+~~~
+
+The migration command applies pending schema migrations first, then runs the demo seed. If migrations are already up to date, the enabled seed still runs.
+
+To re-apply the demo seed independently after migrations:
+
+~~~powershell
+npm run db:seed:demo
+~~~
+
+Both commands are idempotent for the demo fixtures. The seed runner refuses production mode and requires `APP_ENV=development` or `APP_ENV=test`, plus `DB_SEED_DEMO_DATA=true`. Set `DB_SEED_DEMO_DATA=false` to disable automatic seeding. Do not enable this on production or shared databases.
+
+**Default password for all demo accounts:** `BloodBankDemo!2026`. You can override it with `DEMO_TEST_PASSWORD` in the local environment. Password hashes are generated using bcrypt; the plaintext password is not stored in SQL. Demo user credentials are reset to the configured demo password whenever the seed is run.
+
+| Role | Demo username |
+|---|---|
+| Platform administrator | `platform.admin@bloodbank.test` |
+| Blood bank administrator | `bb.admin@bloodbank.test` |
+| Blood bank staff | `bb.staff@bloodbank.test` |
+| Donor coordinator | `donor.coordinator@bloodbank.test` |
+| Medical officer | `medical.officer@bloodbank.test` |
+| Laboratory technician | `lab.tech@bloodbank.test` |
+| Inventory manager | `inventory.manager@bloodbank.test` |
+| Dispatch staff | `dispatch.staff@bloodbank.test` |
+| Compliance auditor | `compliance@bloodbank.test` |
+| Hospital administrator | `hospital.admin@bloodbank.test` |
+| Hospital coordinator | `hospital.coordinator@bloodbank.test` |
+| Doctor | `doctor@bloodbank.test` |
+| Hospital staff | `hospital.staff@bloodbank.test` |
+| Public donor | `donor.one@bloodbank.test` |
+| Public requester | `requester@bloodbank.test` |
+
+The seed intentionally does not fabricate clinical assessments, laboratory results, released inventory, patient records, appointments or dispatches. Those records must be created through authorized application workflows and approved clinical policies. Full details: [database/seed/README.md](database/seed/README.md).
+
 ## Development test bootstrap (never production)
 
 Registration creates a pending account. To test protected workflows in a disposable local database:
