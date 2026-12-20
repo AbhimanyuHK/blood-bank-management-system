@@ -18,6 +18,37 @@ Apply scripts in strict order to the `blood_bank` database. Run `database/00_cre
 
 All planned V001-V009 migration files are now present. The V006 filename retains the original planned name; stock reservations are created in V007 because they depend on request items created there.
 
+## Run migrations with Node.js
+
+The repository includes a JavaScript runner at `scripts/migrate.js`. It reads the existing SQL files; the SQL remains the source of truth.
+
+### One-time setup (Windows PowerShell)
+
+```powershell
+Copy-Item .env.example .env
+# Edit .env and set DB_HOST, DB_PORT, DB_NAME, DB_MIGRATION_USER and DB_MIGRATION_PASSWORD
+npm install
+```
+
+Use a dedicated migration account with permission to create the `blood_bank` database, create/alter tables, indexes and constraints, and read/update `schema_migrations`. The runner uses `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD`; if omitted, it falls back to `DB_USER` / `DB_PASSWORD`. Do not use a limited runtime account for schema deployment.
+
+### Commands
+
+```powershell
+# Show which migrations are pending or applied
+npm run db:migrate:status
+
+# Preview pending files without executing their SQL
+npm run db:migrate:dry-run
+
+# Create the database if needed and apply pending SQL migrations in order
+npm run db:migrate
+```
+
+The runner calculates a SHA-256 checksum for each SQL file and stores it after successful execution. Already-applied migrations with matching checksums are skipped. If an older/manual run left a ledger row with a NULL checksum, the runner warns and skips it because it cannot prove which file contents were applied.
+
+The runner intentionally stops at the first error. Because MySQL DDL can implicitly commit, inspect the database and ledger before attempting any repair or rerun. Do not edit a migration that has been applied; create a new forward migration instead.
+
 ## Apply and verify
 
 1. Back up the database.
