@@ -35,3 +35,12 @@ Configure email/SMS delivery, secure file storage and malware scanning, API clie
 ## Clinical safety
 
 The software must not invent eligibility, test interpretation, component compatibility, release or transfusion rules. Collected units remain quarantined until a qualified, approved laboratory and release process is implemented. A green software build is not evidence of clinical readiness.
+
+
+## Manual CI validation
+
+GitHub Actions is configured with workflow_dispatch only. Pushes and pull requests do not trigger validation. Run Product validation manually from the repository Actions tab. The workflow applies migrations to a disposable MySQL 8.4 service, runs database-backed tests, backend tests/lint, frontend lint/build and JavaScript/no-ORM policy checks.
+
+## Local development bootstrap
+
+Use database/seed/development_bootstrap.sql only on a disposable local database after registering the intended administrator. Use database/seed/development_activate_user.sql for additional test users and database/seed/dev_role_permissions.sql for the optional sample role grants. These scripts bypass production identity verification and governance and must never be run against production.

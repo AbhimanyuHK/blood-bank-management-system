@@ -4,7 +4,7 @@ info:
   version: 0.2.0
   description: >
     JavaScript/Express API backed by MySQL and parameterized SQL. Organization
-    onboarding, donor self-service, appointment scheduling, assessment recording and quarantined collection capture are implemented. Clinical eligibility protocols, laboratory release, compatibility, inventory reservation and distribution remain controlled workflows.
+    The API provides identity, organization onboarding, donor appointments and collection, laboratory sample/result capture and independent review, component quarantine/release controls, inventory location and movement, request review/reservation, issue authorization, dispatch and delivery workflows. Clinical rules remain configured and approved by qualified domain owners; no clinical compatibility or eligibility inference is performed.
 servers:
   - url: http://localhost:4000
     description: Local development
@@ -15,6 +15,7 @@ tags:
   - name: Donors
   - name: Appointments
   - name: Donations
+  - name: Operations
 paths:
   /health/live:
     get:
@@ -544,6 +545,290 @@ paths:
       responses:
         '201': { description: Collection recorded; unit remains quarantined }
         '409': { description: Appointment or assessment state conflict }
+
+  /api/v1/operations/requests:
+    post:
+      tags: [Operations]
+      summary: Submit a public or hospital blood request
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Request submitted }
+        '422': { description: Invalid request payload }
+  /api/v1/operations/requests/me:
+    get:
+      tags: [Operations]
+      summary: List requests created by the authenticated user
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Request list }
+  /api/v1/operations/requests/hospital:
+    get:
+      tags: [Operations]
+      summary: List requests for the selected hospital organization
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '200': { description: Hospital request list }
+  /api/v1/operations/requests/queue:
+    get:
+      tags: [Operations]
+      summary: List blood-bank requests assigned to the selected branch
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200': { description: Branch request queue }
+  /api/v1/operations/requests/{publicId}/assign:
+    post:
+      tags: [Operations]
+      summary: Assign a request to the selected blood-bank branch
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200': { description: Request assigned }
+  /api/v1/operations/requests/{publicId}/review:
+    post:
+      tags: [Operations]
+      summary: Record an authorized request review decision
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVE, REJECT, HOLD, REQUEST_INFORMATION] }
+                notes: { type: string, maxLength: 1000 }
+                policyVersion: { type: string, maxLength: 40 }
+      responses:
+        '200': { description: Review recorded }
+  /api/v1/operations/reservations:
+    post:
+      tags: [Operations]
+      summary: Reserve a selected released component for an approved request item
+      description: Exact component-type and declared blood-group matching is a data check only, not a clinical compatibility determination.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      responses:
+        '201': { description: Component reserved }
+  /api/v1/operations/inventory:
+    get:
+      tags: [Operations]
+      summary: List branch inventory and component status
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200': { description: Inventory list }
+  /api/v1/operations/laboratory/samples:
+    get:
+      tags: [Operations]
+      summary: List branch laboratory samples
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200': { description: Laboratory sample list }
+    post:
+      tags: [Operations]
+      summary: Register a sample for a quarantined collected unit
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      responses:
+        '201': { description: Sample registered }
+  /api/v1/operations/components:
+    get:
+      tags: [Operations]
+      summary: List branch components
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200': { description: Component list }
+  /api/v1/operations/components/process:
+    post:
+      tags: [Operations]
+      summary: Process a collected unit into a quarantined component
+      description: Requires completed, independently reviewed laboratory sample runs. The component remains quarantined.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      responses:
+        '201': { description: Quarantined component created }
+  /api/v1/operations/components/release:
+    post:
+      tags: [Operations]
+      summary: Record an authorized component release decision
+      description: Requires active required tests, accepted independent reviews under the specified protocol, and a separate release authorizer. The API does not interpret clinical results.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200': { description: Release decision recorded }
+  /api/v1/operations/issues:
+    get:
+      tags: [Operations]
+      summary: List branch issues
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      responses:
+        '200': { description: Issue list }
+    post:
+      tags: [Operations]
+      summary: Prepare an issue from active reservations
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      responses:
+        '201': { description: Issue prepared }
+  /api/v1/operations/dispatches:
+    post:
+      tags: [Operations]
+      summary: Create dispatch for an issued order
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      responses:
+        '201': { description: Dispatch prepared }
+  /api/v1/operations/dispatches/{publicId}/delivery:
+    post:
+      tags: [Operations]
+      summary: Confirm delivery as an authorized member of the requesting hospital
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '201': { description: Delivery confirmed }
+
+  /api/v1/operations/requests/{publicId}/items/{itemPublicId}/clinical-review:
+    post:
+      tags: [Operations]
+      summary: Record a qualified item-level clinical allocation review
+      description: Requires a dedicated clinical allocation permission, an operationally approved request, a policy version and a reviewer different from the operational request reviewer. Component reservation is blocked unless the latest review is APPROVE. The API does not calculate compatibility.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: itemPublicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/BranchId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, policyVersion]
+              properties:
+                decision: { type: string, enum: [APPROVE, REJECT] }
+                policyVersion: { type: string, minLength: 1, maxLength: 40 }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        '200': { description: Item-level clinical allocation review recorded }
+        '409': { description: Request state or dual-control conflict }
+
+  /api/v1/integrations/clients:
+    get:
+      tags: [Operations]
+      summary: List API clients for the selected hospital organization
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '200': { description: Client list; secrets are never returned }
+    post:
+      tags: [Operations]
+      summary: Create a sandbox ERP/HIS API client
+      description: The client secret is returned once and stored only as a bcrypt hash. Use the integration client management permission.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '201': { description: Client and one-time secret }
+  /api/v1/integrations/clients/{publicId}/rotate:
+    post:
+      tags: [Operations]
+      summary: Rotate an API client secret
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '200': { description: New one-time secret }
+  /api/v1/integrations/clients/{publicId}/revoke:
+    post:
+      tags: [Operations]
+      summary: Revoke an API client and its active secrets
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '200': { description: Client revoked }
+  /api/v1/integrations/v1/blood-requests:
+    get:
+      tags: [Operations]
+      summary: List requests for the authenticated ERP/HIS hospital client
+      description: Requires X-Client-Id and X-Client-Secret with blood_request.read scope.
+      responses:
+        '200': { description: Hospital request list }
+    post:
+      tags: [Operations]
+      summary: Submit a hospital request from an ERP/HIS client
+      description: Requires X-Client-Id, X-Client-Secret, blood_request.submit scope and an Idempotency-Key header.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        '201': { description: Request submitted or idempotent replay }
+        '409': { description: Idempotency conflict or in-progress request }
 
 components:
   parameters:

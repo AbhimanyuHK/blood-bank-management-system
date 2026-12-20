@@ -1,6 +1,6 @@
 # Versioned schema migrations
 
-Apply scripts in strict order to the `blood_bank` database. Run `database/00_create_database.sql` first, then V001 through V009 in numeric order. Each migration inserts its version into `schema_migrations` only after its DDL/DML statements complete.
+Apply scripts in strict order to the `blood_bank` database. Run `database/00_create_database.sql` first, then V001 through V015 in numeric order. Each migration inserts its version into `schema_migrations` only after its DDL/DML statements complete.
 
 ## Migration inventory
 
@@ -15,8 +15,14 @@ Apply scripts in strict order to the `blood_bank` database. Run `database/00_cre
 | V007 | `V007__blood_requests.sql` | Public/hospital requests, request items, reviews, status history and stock reservations |
 | V008 | `V008__issue_and_distribution.sql` | Blood issues, issue lines, dispatches and delivery confirmations |
 | V009 | `V009__integrations_audit_and_notifications.sql` | API clients, idempotency, webhooks, documents, notifications, audit and outbox |
+| V010 | `V010__core_business_permissions.sql` | Organization and hospital permission catalogue (no role grants) |
+| V011 | `V011__unique_active_role_assignments.sql` | Unique active role assignments by organization/branch scope |
+| V012 | `V012__lab_result_review.sql` | Independent reviewer identity, timestamp and decision fields for laboratory results |
+| V013 | `V013__operational_public_ids.sql` | Public UUIDs for inventory locations, lab test runs and component test results |
+| V014 | `V014__request_item_clinical_review.sql` | Item-level clinical allocation review records required before reservation |
+| V015 | `V015__clinical_allocation_permission.sql` | Dedicated clinical allocation permission, separate from operational request review |
 
-All planned V001-V009 migration files are now present. The V006 filename retains the original planned name; stock reservations are created in V007 because they depend on request items created there.
+All V001-V015 migration files are present. V012 adds persisted independent review metadata; V013 adds public UUIDs to operational tables; V014 adds item-level clinical allocation review traceability; V015 adds a dedicated clinical allocation permission. The V006 filename retains the original planned name; stock reservations are created in V007 because they depend on request items created there.
 
 ## Run migrations with Node.js
 
@@ -82,7 +88,7 @@ ORDER BY table_name;
 - MySQL DDL may implicitly commit. A failed migration may leave some tables or indexes created even when its ledger row is absent. Inspect before forward repair; do not assume rollback will undo DDL.
 - Migration checksums are currently NULL placeholders in the ledger inserts. Before adopting automated migration execution, calculate and persist SHA-256 checksums in a reviewed migration runner.
 - Do not edit a migration after it has been applied to a shared environment. Add a new forward migration.
-- V001 intentionally does not grant permissions through `role_permissions`. Populate role grants only after the role/permission matrix receives explicit approval.
+- V001 intentionally does not grant permissions through `role_permissions`. Populate role grants only after the role/permission matrix receives explicit approval. For disposable local development only, optional bootstrap and sample grant scripts are under `database/seed/`; they bypass production verification and must never be run against production.
 - Organization type/profile consistency, role compatibility, membership scope and branch authorization require service-layer checks in addition to foreign keys.
 - Clinical eligibility, test catalogues, test interpretation, compatibility, release, storage, transport, issue and recall policies require qualified blood-bank and regulatory approval.
 - A component starts in `QUARANTINED`; collection or test entry does not make it available. Only an authorized release workflow under an approved protocol may release stock.

@@ -352,3 +352,53 @@ Webhook requirements:
 - [Low-Level Design](./LOW_LEVEL_DESIGN.md)
 - [Database ER Diagram](./DATABASE_ER_DIAGRAM.md)
 - [Role and Permission Matrix](./ROLE_PERMISSION_MATRIX.md)
+
+
+## 12. Implemented API surface (current repository)
+
+The Express implementation is versioned under /api/v1. In addition to the identity, organization, donor, appointment and collection endpoints described above, the current operations route group includes:
+
+| Method | Route | Capability |
+|---|---|---|
+| POST | /operations/requests | Submit a public or hospital request |
+| GET | /operations/requests/me | List own requests |
+| GET | /operations/requests/hospital | List requests for selected hospital organization |
+| GET | /operations/requests/queue | Branch-scoped blood-bank queue |
+| POST | /operations/requests/{publicId}/assign | Assign request to selected branch |
+| POST | /operations/requests/{publicId}/review | Record request decision |
+| POST | /operations/reservations | Reserve an explicitly selected released component |
+| GET | /operations/inventory | Read branch inventory |
+| POST | /operations/inventory/locations | Create inventory location |
+| POST | /operations/inventory/movements | Move a component between branch locations |
+| GET/POST | /operations/laboratory/samples | List/register laboratory samples |
+| GET | /operations/laboratory/test-catalog | Read active approved test catalogue |
+| POST | /operations/laboratory/samples/{samplePublicId}/tests | Record a sample test run |
+| POST | /operations/laboratory/test-runs/{runPublicId}/review | Independently review a sample test run |
+| GET | /operations/components | List branch components |
+| POST | /operations/components/process | Process collected unit into quarantine |
+| GET/POST | /operations/components/{publicId}/tests | Read/record component tests |
+| POST | /operations/components/{publicId}/tests/{resultPublicId}/review | Independently review a component test |
+| POST | /operations/components/release | Record authorized release decision |
+| GET/POST | /operations/issues | List/prepare issues |
+| POST | /operations/issues/{publicId}/authorize | Second-person issue authorization |
+| POST | /operations/issues/{publicId}/record | Record issue |
+| POST | /operations/dispatches | Create dispatch |
+| PATCH | /operations/dispatches/{publicId}/status | Record dispatch handover/status |
+| POST | /operations/dispatches/{publicId}/delivery | Confirm delivery as an authorized member of the requesting hospital |
+
+The machine-readable OpenAPI contract is backend/openapi.yaml. Every organization/branch operation requires matching context headers and explicit role permissions. Delivery confirmation uses the requesting hospital organization scope.
+
+## 13. Current integration boundaries
+
+The database contains API-client, idempotency, webhook, document, notification, audit and outbox structures. Sandbox API-client lifecycle, bcrypt-hashed client secrets, rotation/revocation, explicit scopes and idempotent ERP/HIS hospital request submit/read endpoints are implemented. Production secrets-vault integration, webhook delivery workers, external notification providers, document storage/scanning, full audit-event population and automated outbox processing are not yet implemented as connected services. Do not interpret those schema objects as live integrations.
+
+The role-permission matrix is a proposed governance baseline. Migrations do not automatically grant roles permissions. Development-only bootstrap and role grant scripts are under database/seed and must never be used in production.
+
+
+### Item-level clinical allocation review
+
+Before reserving a component, an authorized clinical reviewer must record an item-level decision using:
+
+- POST /api/v1/operations/requests/{publicId}/items/{itemPublicId}/clinical-review
+
+The request must already have an operational approval. The clinical allocation reviewer must be different from the operational reviewer and must provide a policy version. A later rejection supersedes an earlier approval. Reservation is blocked until the latest item-level clinical allocation review is APPROVE. This is an explicit human authorization record; the platform does not calculate compatibility.

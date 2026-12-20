@@ -24,4 +24,15 @@ suite('core business MySQL schema integration',()=>{
   const [permissions]=await pool.execute("SELECT code FROM permissions WHERE code IN ('organization.read','organization.approve','organization.members.read','organization.roles.read','hospital.department.manage')");
   expect(permissions).toHaveLength(5);
  });
+ test('V012 and V013 review metadata and public identifiers exist',async()=>{
+  const [migrations]=await pool.execute("SELECT version FROM schema_migrations WHERE version IN ('V012','V013','V014','V015') AND success=TRUE ORDER BY version");
+  expect(migrations.map(row=>row.version)).toEqual(['V012','V013','V014','V015']);
+  const [clinicalPermission]=await pool.execute("SELECT code FROM permissions WHERE code='request.allocation.review'");
+  expect(clinicalPermission).toHaveLength(1);
+  const [columns]=await pool.execute(
+   "SELECT table_name,column_name FROM information_schema.columns WHERE table_schema=DATABASE() AND ((table_name='lab_test_runs' AND column_name IN ('public_id','reviewed_by_user_id','reviewed_at')) OR (table_name='component_test_results' AND column_name IN ('public_id','review_decision')) OR (table_name='inventory_locations' AND column_name='public_id') OR (table_name='request_reviews' AND column_name='request_item_id'))"
+  );
+  const actual=columns.map(row=>row.table_name+'.'+row.column_name);
+  expect(actual).toEqual(expect.arrayContaining(['lab_test_runs.public_id','lab_test_runs.reviewed_by_user_id','lab_test_runs.reviewed_at','component_test_results.public_id','component_test_results.review_decision','inventory_locations.public_id','request_reviews.request_item_id']));
+ });
 });

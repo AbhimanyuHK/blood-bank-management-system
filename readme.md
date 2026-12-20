@@ -1,189 +1,162 @@
 # Blood Bank Management System
 
-A centralized platform connecting blood donors, blood banks, hospitals, and hospital information systems.
+BloodLink is a multi-organization platform for public donors, blood banks and hospitals. It is built as a JavaScript modular monolith with a Next.js web portal, Express REST API and MySQL relational database.
 
-## Technology Stack
+## Technology and project rules
 
-- **Frontend:** Next.js with JavaScript
-- **Backend:** Node.js and Express.js with JavaScript
-- **Database:** MySQL 8.0.16+ using raw SQL scripts
-- **Database driver:** mysql2
-- **API:** REST with OpenAPI/Swagger
-- **Authentication and authorization:** JWT, refresh-token rotation, and role-based access control
-
-The project uses JavaScript only. SQL files are the source of truth for database schema changes; no ORM or Prisma is used.
+- Node.js 22+, Express 5 and JavaScript for the API.
+- Next.js 15 / React 19 and JavaScript for the web application.
+- MySQL 8.0.16+ with InnoDB and parameterized SQL through mysql2.
+- SQL migration files are the schema source of truth.
+- Zod request validation, JWT access tokens and rotating HttpOnly refresh cookies.
+- Jest and Supertest for tests; ESLint for linting.
+- **JavaScript only. No TypeScript, Prisma or other ORM.**
 
 ## Run on Windows
 
 ### Prerequisites
 
-Install the following:
+Install Node.js 22+, npm, Git and MySQL Server 8.0.16+.
 
-- Node.js 22 or later
-- npm (included with Node.js)
-- MySQL Server 8.0.16 or later
-- Git
-
-Confirm Node.js and npm are available in PowerShell:
-
-```powershell
-node --version
-npm --version
-```
-
-### 1. Clone the repository
-
-```powershell
+~~~powershell
 git clone https://github.com/AbhimanyuHK/blood-bank-management-system.git
 cd blood-bank-management-system
-```
-
-### 2. Configure environment variables
-
-Create your local environment file:
-
-```powershell
 Copy-Item .env.example .env
-```
+~~~
 
-Open `.env` and configure your MySQL connection details. Set the database name to `blood_bank`.
+Edit .env and set DB_HOST, DB_PORT, DB_NAME=blood_bank, DB_USER, DB_PASSWORD, DB_MIGRATION_USER, DB_MIGRATION_PASSWORD, JWT_ACCESS_SECRET (random, 32+ characters) and CORS_ORIGINS=http://localhost:3000.
 
-- `DB_USER` and `DB_PASSWORD`: application/runtime database account.
-- `DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD`: database account used to create the database and apply schema migrations.
-- `DB_ALLOW_PUBLIC_KEY_RETRIEVAL`: set to `true` only when MySQL is running on the same Windows machine and `DB_HOST` is `localhost`, `127.0.0.1`, or `::1`. This is a local-development workaround for `sha256_password`; leave it `false` for remote databases and use verified TLS or a trusted server public key.
+Install and apply SQL migrations:
 
-The migration account needs the required database and DDL permissions. If migration credentials are omitted, the runner falls back to `DB_USER` and `DB_PASSWORD`; use a suitably privileged account for initial setup. Never commit your real `.env` file or credentials.
-
-### MySQL `sha256_password` authentication on local Windows
-
-If a migration command reports that `sha256_password` needs the server RSA public key, and MySQL is installed on this same machine, set this in `.env`:
-
-```dotenv
-DB_HOST=localhost
-DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true
-```
-
-Then retry the command. The runner rejects this setting for non-loopback hosts. For a remote MySQL server, do not enable public-key retrieval over an untrusted connection; configure verified TLS or provide the server's trusted RSA public key instead.
-
-### 3. Install dependencies
-
-```powershell
+~~~powershell
 npm install
-```
-
-### 4. Review migration status
-
-The status and dry-run commands are read-only. They expect the database and migration ledger to have already been created.
-
-```powershell
 npm run db:migrate:status
 npm run db:migrate:dry-run
-```
-
-### 5. Create the database and apply migrations
-
-Run:
-
-```powershell
 npm run db:migrate
-```
-
-The migration runner executes `database/00_create_database.sql` first, then applies pending SQL files from `database/migrations/` in version order.
-
-### 6. Verify migration status
-
-```powershell
 npm run db:migrate:status
-```
+~~~
 
-### Migration safety notes
+Back up first. MySQL DDL may implicitly commit; inspect the actual schema and repair forward if a migration stops partway through. Never edit a migration already applied to a shared database.
 
-- Run migrations against a development database first; do not run unverified migrations directly against production.
-- Back up the database before applying schema changes.
-- MySQL DDL statements may implicitly commit. If a migration fails, inspect the actual database state and repair it with a forward migration; do not assume the entire file was rolled back or blindly rerun it.
-- Do not edit migration files that have already been applied. Add a new versioned migration for subsequent schema changes.
-- The migration runner records SHA-256 checksums for successfully applied migrations and detects changes to recorded migration files.
+Start the API:
 
-## Repository Structure
-
-```text
-database/
-  00_create_database.sql
-  migrations/
-  procedures/
-  functions/
-  triggers/
-  views/
-  seed/
-document/
-scripts/
-  migrate.js
-package.json
-.env.example
-readme.md
-```
-
-See the `document/` directory for the high-level design, low-level design, database ER diagram, role-permission matrix, and API specification.
-
-## Current Application Surface
-
-The repository includes a Next.js donor-facing portal for registration/sign-in, donor profile self-service, appointment slot lookup, booking and cancellation, plus the Express API and MySQL migration foundation. Organization onboarding, memberships, branch administration, donor assessment and quarantined collection are available through API endpoints. The database also contains schemas for laboratory, component processing, inventory, blood requests and distribution; those schemas do not imply that their operational API and portal workflows are complete.
-
-## Backend Foundation
-
-The initial JavaScript Express API is in `backend/`. It includes environment validation, a MySQL connection pool, health endpoints, account registration/login, JWT access tokens, rotating HttpOnly refresh cookies, authentication middleware, organization-scoped permission checks, rate limiting, structured errors, and Jest/Supertest tests.
-
-Configure the backend variables in `.env`, especially a random `JWT_ACCESS_SECRET` of at least 32 characters and the exact frontend `CORS_ORIGINS` allow-list.
-
-Run from PowerShell:
-
-```powershell
-npm install
-npm test
-npm run lint
+~~~powershell
 npm run dev
-```
+~~~
 
-The API defaults to `http://localhost:4000`. See [backend/README.md](./backend/README.md) and [backend/openapi.yaml](./backend/openapi.yaml) for the endpoint contract and security notes. Registration creates a `PENDING_VERIFICATION` account; activation/verification delivery is intentionally not bypassed by this foundation.
+The API listens at http://localhost:4000; liveness and readiness are /health/live and /health/ready.
 
+Open a second PowerShell terminal for the web application:
 
-## Web portal
-
-From a second PowerShell terminal:
-
-```powershell
+~~~powershell
 cd frontend
 Copy-Item .env.example .env.local
 npm install
 npm run dev
-```
+~~~
 
-Open http://localhost:3000. Run the Express API separately and allow the frontend origin in `CORS_ORIGINS`.
+Open http://localhost:3000. The frontend uses NEXT_PUBLIC_API_BASE_URL to reach the API. The root .env must allow the frontend origin in CORS_ORIGINS.
 
-## Manual GitHub validation
+## Application surfaces
 
-The Product validation workflow is triggered only with `workflow_dispatch`. Pushes and pull requests do not start CI. Open GitHub Actions, select Product validation, and choose Run workflow to run backend tests/coverage, backend lint, frontend lint/build and repository policy checks.
+### Public and donor portal
+- Account registration and sign-in.
+- Donor profile self-service; blood-group self-report is not treated as verified.
+- Appointment slot discovery, booking, history and cancellation.
+- Public blood request submission and request tracking.
 
-## Product readiness boundary
+### Hospital request and ERP/HIS surface
+- Hospital-scoped request submission/listing and hospital-scoped delivery confirmation.
+- Organization-scoped sandbox API client creation, listing, secret rotation and revocation.
+- ERP/HIS client authentication using client ID and secret headers, explicit scopes and Idempotency-Key-protected hospital request submission.
+- The web request form supports hospital organization and optional fulfilling branch context by UUID.
 
-Laboratory testing/review, component processing/release, stock management/reservation, hospital requests, issue/dispatch/delivery, API-client authentication and external integration delivery still need end-to-end API and portal implementation. Do not use the platform for clinical decisions or production blood distribution until qualified domain owners approve the protocols and the missing workflows are implemented and validated. User activation/verification delivery and role-to-permission grants also require explicit administrative and governance setup.
+### Blood-bank operations
+- Organization/branch administration, memberships and role assignment APIs.
+- Donor appointment coordination, protocol-versioned assessment capture and collection into quarantine.
+- Laboratory sample registration, test-run capture and independent review.
+- Component processing into quarantine, component test capture/review and controlled release decision recording.
+- Inventory locations, component movement, request review, qualified item-level clinical allocation review, component reservation, issue preparation/dual authorization/issue, dispatch and delivery confirmation.
+- Operations workspace at /operations provides an authenticated branch-scoped interface to these workflows.
 
+The web portal includes donor, request and operations workspaces. Organization onboarding and member administration endpoints are API-driven; the repository does not yet provide a polished visual admin console for every organization-management action.
 
-## Web portal
+## Development test bootstrap (never production)
 
-From a second PowerShell terminal:
+Registration creates a pending account. To test protected workflows in a disposable local database:
 
-    cd frontend
-    Copy-Item .env.example .env.local
-    npm install
-    npm run dev
+1. Register your intended development administrator in the portal.
+2. Edit database/seed/development_bootstrap.sql and replace the email placeholder.
+3. Execute that script against the local development database only. It activates the account and assigns the platform-super-admin role.
+4. Execute database/seed/dev_role_permissions.sql to install the sample development role grants.
+5. Sign in again and create/approve organizations and branches using the API.
+6. Register additional test users and activate them with database/seed/development_activate_user.sql (edit its email first); it does not grant platform administration. Add memberships and assign operational roles using the organization APIs.
 
-Open http://localhost:3000. Run the Express API separately and allow the frontend origin in `CORS_ORIGINS`.
+These scripts bypass production verification and governance. Never run them against production or shared environments. See database/seed/README.md.
 
-## Manual GitHub validation
+Laboratory test catalogue entries are not pre-seeded with clinical rules. Configure only locally approved test codes and protocol versions using database/seed/lab_test_catalog_template.sql; a qualified laboratory owner must approve and activate them.
 
-The Product validation workflow is triggered only with `workflow_dispatch`. Pushes and pull requests do not start CI. Open GitHub Actions, select Product validation, and choose Run workflow to run backend tests/coverage, backend lint, frontend lint/build and repository policy checks.
+## Validation
 
-## Product readiness boundary
+Run locally from the repository root:
 
-Laboratory testing/review, component processing/release, stock management/reservation, hospital requests, issue/dispatch/delivery, API-client authentication and external integration delivery still need end-to-end API and portal implementation. Do not use the platform for clinical decisions or production blood distribution until qualified domain owners approve the protocols and the missing workflows are implemented and validated. User activation/verification delivery and role-to-permission grants also require explicit administrative and governance setup.
+~~~powershell
+npm test
+npm run lint
+~~~
+
+For a configured MySQL database:
+
+~~~powershell
+npm run db:migrate
+npm run test:mysql
+~~~
+
+For the web portal, from frontend/:
+
+~~~powershell
+npm run lint
+npm run build
+~~~
+
+## Manual GitHub Actions
+
+The Product validation workflow is manual-only (workflow_dispatch). Pushes and pull requests do not trigger it.
+
+To run it, open GitHub → Actions → Product validation → Run workflow. It validates:
+- Backend Jest tests and lint.
+- All SQL migrations against a clean ephemeral MySQL 8.4 service, followed by database-backed integration tests.
+- Frontend lint and production build.
+- JavaScript-only / no-ORM repository policy.
+
+A green CI run validates software behavior and schema migration on the ephemeral test database. It does not certify clinical protocols, production security governance, external delivery providers or regulatory compliance.
+
+## Important safety and production prerequisites
+
+The application records authorized human decisions. It does not calculate donor eligibility, interpret laboratory values, determine blood-component compatibility, prioritize transfusion, or prescribe release/transfusion rules. A matching component code or blood-group field is a data check, **not** a clinical compatibility decision.
+
+Collected units and processed components remain quarantined until the required approved test catalogue, independent result reviews and a separate authorized release decision are recorded. Qualified blood-bank professionals must configure and approve all clinical protocols, test codes and release policies.
+
+Before production use, configure and verify:
+- Email/SMS account activation and notification providers.
+- Production role grants and platform bootstrap under approved governance.
+- Verified TLS, secret manager, MFA/password recovery and session/CSRF policy review.
+- Private file storage, malware scanning and document retention.
+- ERP/HIS API client authentication, webhook delivery and idempotency policy.
+- Monitoring, alerting, audit review, backups, restore drills and incident response.
+- Privacy, consent, retention and applicable regulatory/legal review.
+
+API client credential management and inbound ERP/HIS request endpoints are implemented. Webhook delivery workers, outbound notification providers, private document storage/scanning, audit-event population, outbox processing and production secret-vault integration still require implementation/configuration.
+
+## Repository layout
+
+~~~text
+backend/       Express API, domain services and Jest/Supertest tests
+frontend/      Next.js donor, request and operations workspaces
+database/      Bootstrap SQL, versioned migrations and development seed templates
+document/      Architecture, ERD, permissions, API and deployment documents
+scripts/       MySQL migration runner and integration check
+.github/       Manual-only Product validation workflow
+~~~
+
+See document/IMPLEMENTATION_STATUS.md for the implemented scope and remaining production integration prerequisites.

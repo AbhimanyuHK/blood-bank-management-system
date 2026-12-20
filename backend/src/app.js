@@ -16,6 +16,8 @@ const { organizationRoutes } = require('./modules/organizations/organization.rou
 const { donorRoutes } = require('./modules/donors/donor.routes');
 const { appointmentRoutes } = require('./modules/appointments/appointment.routes');
 const { donationRoutes } = require('./modules/donations/donation.routes');
+const { operationsRoutes } = require('./modules/operations/operations.routes');
+const { integrationRoutes } = require('./modules/integrations/integrations.routes');
 
 const app = express();
 if (env.trustProxy) app.set('trust proxy', 1);
@@ -28,7 +30,7 @@ app.use(cors({
   },
   credentials: true,
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Organization-Id', 'X-Branch-Id', 'Idempotency-Key']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-Organization-Id', 'X-Branch-Id', 'Idempotency-Key', 'X-Client-Id', 'X-Client-Secret']
 }));
 app.use(requestId);
 app.use(express.json({ limit: '1mb' }));
@@ -40,6 +42,8 @@ app.use('/api/v1/organizations', organizationRoutes);
 app.use('/api/v1/donors', donorRoutes);
 app.use('/api/v1/appointments', appointmentRoutes);
 app.use('/api/v1/donations', donationRoutes);
+app.use('/api/v1/operations', operationsRoutes);
+app.use('/api/v1/integrations', integrationRoutes);
 app.use(notFound);
 app.use(errorHandler);
 

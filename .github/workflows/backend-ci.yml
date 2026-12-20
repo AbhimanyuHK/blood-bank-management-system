@@ -19,9 +19,65 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+      - run: npm ci
       - run: npm test -- --coverage
       - run: npm run lint
+
+  database:
+    name: MySQL migrations and integration tests
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Configure ephemeral MySQL credentials
+        shell: bash
+        run: |
+          cat > .env <<'EOF'
+          NODE_ENV=test
+          DB_HOST=127.0.0.1
+          DB_PORT=3306
+          DB_NAME=blood_bank
+          DB_USER=root
+          DB_PASSWORD=root
+          DB_MIGRATION_USER=root
+          DB_MIGRATION_PASSWORD=root
+          JWT_ACCESS_SECRET=ci-only-secret-with-at-least-thirty-two-characters
+          CORS_ORIGINS=http://localhost:3000
+          EOF
+          cat >> "$GITHUB_ENV" <<'EOF'
+          NODE_ENV=test
+          DB_HOST=127.0.0.1
+          DB_PORT=3306
+          DB_NAME=blood_bank
+          DB_USER=root
+          DB_PASSWORD=root
+          DB_MIGRATION_USER=root
+          DB_MIGRATION_PASSWORD=root
+          JWT_ACCESS_SECRET=ci-only-secret-with-at-least-thirty-two-characters
+          CORS_ORIGINS=http://localhost:3000
+          RUN_MYSQL_INTEGRATION=true
+          EOF
+      - name: Apply every SQL migration to clean MySQL
+        run: npm run db:migrate
+      - name: Verify migration ledger
+        run: npm run db:migrate:status
+      - name: Run database-backed integration suite
+        run: npm test -- --coverage
 
   frontend:
     name: Frontend lint and production build
