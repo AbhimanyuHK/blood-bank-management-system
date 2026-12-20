@@ -12,5 +12,5 @@ router.use(authenticate);
 router.post('/me',validate(donorCreateSchema),asyncHandler(async(req,res)=>res.status(201).json({data:await service.createOwn(req.auth.userId,req.body),meta:{requestId:req.id}})));
 router.get('/me',asyncHandler(async(req,res)=>res.json({data:await service.getOwn(req.auth.userId),meta:{requestId:req.id}})));
 router.patch('/me',validate(donorUpdateSchema),asyncHandler(async(req,res)=>res.json({data:await service.updateOwn(req.auth.userId,req.body),meta:{requestId:req.id}})));
-router.get('/:publicId',requirePermission('donor.profile.read_scoped'),asyncHandler(async(req,res)=>{if(!/^[0-9a-f-]{36}$/i.test(req.params.publicId))throw new HttpError(422,'VALIDATION_ERROR','A valid donor UUID is required.');res.json({data:await service.getScoped(req.params.publicId),meta:{requestId:req.id}});}));
+router.get('/:publicId',requirePermission('donor.profile.read_scoped'),asyncHandler(async(req,res)=>{if(!/^[0-9a-f-]{36}$/i.test(req.params.publicId))throw new HttpError(422,'VALIDATION_ERROR','A valid donor UUID is required.');res.json({data:await service.getScoped(req.params.publicId,req.auth.organizationPublicId,req.auth.branchPublicId),meta:{requestId:req.id}});}));
 module.exports={donorRoutes:router};
