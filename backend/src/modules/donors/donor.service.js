@@ -1,0 +1,29 @@
+'use strict';
+const {pool}=require('../../database/pool');
+const {HttpError}=require('../../utils/http-error');
+async function createOwn(userId,input){
+ const [existing]=await pool.execute('SELECT id FROM donors WHERE user_id=? LIMIT 1',[userId]);
+ if(existing[0])throw new HttpError(409,'DONOR_PROFILE_EXISTS','A donor profile already exists for this account.');
+ const [r]=await pool.execute(`INSERT INTO donors (public_id,user_id,date_of_birth,sex_or_gender,blood_group,blood_group_source,donor_status,preferred_contact_method)
+ VALUES (UUID(),?,?,?,?,?,'POTENTIAL',?)`,[userId,input.dateOfBirth||null,input.sexOrGender||null,input.bloodGroup||null,input.bloodGroup?'SELF_REPORTED':'UNKNOWN',input.preferredContactMethod]);
+ return getOwn(userId);
+}
+async function getOwn(userId){
+ const [rows]=await pool.execute(`SELECT public_id AS publicId,date_of_birth AS dateOfBirth,sex_or_gender AS sexOrGender,blood_group AS bloodGroup,blood_group_source AS bloodGroupSource,donor_status AS donorStatus,preferred_contact_method AS preferredContactMethod,created_at AS createdAt,updated_at AS updatedAt FROM donors WHERE user_id=? LIMIT 1`,[userId]);
+ if(!rows[0])throw new HttpError(404,'DONOR_PROFILE_NOT_FOUND','A donor profile was not found for this account.');
+ return rows[0];
+}
+async function updateOwn(userId,input){
+ const cols={dateOfBirth:'date_of_birth',sexOrGender:'sex_or_gender',preferredContactMethod:'preferred_contact_method'};
+ const entries=Object.entries(input);const set=entries.map(([k])=>cols[k]+' = ?').join(', ');
+ const [r]=await pool.execute('UPDATE donors SET '+set+' WHERE user_id=?',[...entries.map(([,v])=>v),userId]);
+ if(!r.affectedRows){const [rows]=await pool.execute('SELECT id FROM donors WHERE user_id=?',[userId]);if(!rows[0])throw new HttpError(404,'DONOR_PROFILE_NOT_FOUND','A donor profile was not found for this account.');}
+ return getOwn(userId);
+}
+async function getScoped(publicId){
+ const [rows]=await pool.execute(`SELECT d.public_id AS publicId,u.public_id AS userPublicId,d.blood_group AS bloodGroup,d.blood_group_source AS bloodGroupSource,d.donor_status AS donorStatus,d.created_at AS createdAt
+ FROM donors d JOIN users u ON u.id=d.user_id WHERE d.public_id=? LIMIT 1`,[publicId]);
+ if(!rows[0])throw new HttpError(404,'DONOR_NOT_FOUND','The donor was not found.');
+ return rows[0];
+}
+module.exports={createOwn,getOwn,updateOwn,getScoped};
