@@ -162,4 +162,16 @@ async function recordAssessment(appointmentPublicId,orgId,branchId,actorId,input
   } catch(e) { await c.rollback().catch(()=>{}); throw e; } finally { c.release(); }
 }
 
-module.exports={listOpenSlots,createSlot,bookOwn,listOwn,cancelOwn,listScoped,updateStatus,updateSlotStatus,recordAssessment};
+async function listActiveBranches(cityValue) {
+  const city = typeof cityValue === 'string' && cityValue.trim() ? cityValue.trim().slice(0, 100) : null;
+  const [rows] = await pool.execute(
+    "SELECT b.public_id AS branchPublicId,b.name AS branchName,b.city,b.state_or_region AS stateOrRegion,b.postal_code AS postalCode," +
+    "o.public_id AS organizationPublicId,o.display_name AS organizationName,b.timezone " +
+    "FROM blood_bank_branches b JOIN organizations o ON o.id=b.organization_id " +
+    "WHERE b.status='ACTIVE' AND o.status='ACTIVE' AND o.organization_type='BLOOD_BANK' " +
+    "AND (? IS NULL OR LOWER(b.city)=LOWER(?)) ORDER BY b.city,o.display_name,b.name LIMIT 250",
+    [city, city]);
+  return rows;
+}
+
+module.exports={listActiveBranches,listOpenSlots,createSlot,bookOwn,listOwn,cancelOwn,listScoped,updateStatus,updateSlotStatus,recordAssessment};

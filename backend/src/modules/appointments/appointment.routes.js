@@ -11,6 +11,7 @@ const service=require('./appointment.service');
 const router=express.Router();
 const idParam=(req,res,next)=>/^[0-9a-f-]{36}$/i.test(req.params.publicId||'')?next():next(new HttpError(422,'VALIDATION_ERROR','A valid UUID is required.'));
 router.use(authenticate);
+router.get('/branches',asyncHandler(async(req,res)=>res.json({data:await service.listActiveBranches(req.query.city),meta:{requestId:req.id}})));
 router.get('/slots',asyncHandler(async(req,res)=>res.json({data:await service.listOpenSlots(req.query.branchPublicId,req.query.from,req.query.to),meta:{requestId:req.id}})));
 router.post('/slots',requireBranchContext,requirePermission('donor.appointment.manage_scoped'),validate(schemas.slotCreateSchema),asyncHandler(async(req,res)=>res.status(201).json({data:await service.createSlot(req.body,req.auth.organizationPublicId,req.auth.branchPublicId,req.auth.userId),meta:{requestId:req.id}})));
 router.patch('/slots/:publicId/status',idParam,requireBranchContext,requirePermission('donor.appointment.manage_scoped'),validate(schemas.slotStatusSchema),asyncHandler(async(req,res)=>res.json({data:await service.updateSlotStatus(req.params.publicId,req.auth.organizationPublicId,req.auth.branchPublicId,req.body.status),meta:{requestId:req.id}})));

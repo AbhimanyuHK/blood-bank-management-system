@@ -62,7 +62,7 @@ Open http://localhost:3000. The frontend uses NEXT_PUBLIC_API_BASE_URL to reach 
 ### Public and donor portal
 - Account registration and sign-in.
 - Donor profile self-service; blood-group self-report is not treated as verified.
-- Appointment slot discovery, booking, history and cancellation.
+- Human-readable active blood-bank/branch discovery, appointment slot discovery, booking, history and cancellation.
 - Public blood request submission and request tracking.
 
 ### Hospital request and ERP/HIS surface
@@ -83,7 +83,7 @@ The web portal includes donor, request and operations workspaces. Organization o
 
 ## Demo users and sample data (development/test only)
 
-The repository includes 15 ready-to-use demo accounts covering platform administration, blood-bank operations, hospital roles, donors and public requesters. The idempotent seed also creates a demo blood bank, branch, hospital, Emergency Department, scoped memberships/roles and a potential donor.
+The repository includes 15 ready-to-use demo accounts covering platform administration, blood-bank operations, hospital roles, donors and public requesters. The idempotent seed also creates a demo blood bank, branch, hospital, Emergency Department, scoped memberships/roles, a potential donor and 21 future appointment slots (three daily slots for seven days) at the demo branch. Slots are synthetic scheduling fixtures, not evidence of a real-world service schedule.
 
 1. Ensure the root `.env` points to your local `blood_bank` database and has the migration credentials configured.
 2. Enable the demo seed explicitly in the root `.env`:
@@ -129,7 +129,7 @@ Both commands are idempotent for the demo fixtures. The seed runner refuses prod
 | Public donor | `donor.one@bloodbank.test` |
 | Public requester | `requester@bloodbank.test` |
 
-The seed intentionally does not fabricate clinical assessments, laboratory results, released inventory, patient records, appointments or dispatches. Those records must be created through authorized application workflows and approved clinical policies. Full details: [database/seed/README.md](database/seed/README.md).
+The seed creates future appointment-slot fixtures only; it does not create booked appointments. It intentionally does not fabricate clinical assessments, completed donations, laboratory results, released inventory, patient records or dispatches. Those records must be created through authorized application workflows and approved clinical policies. Full details: [database/seed/README.md](database/seed/README.md).
 
 ## Development test bootstrap (never production)
 
