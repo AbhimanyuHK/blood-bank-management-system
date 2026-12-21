@@ -11,7 +11,7 @@ async function seedAppointmentSlots(connection) {
  // Create three 30-minute appointment windows per day, 10:30–12:00 India time.
  // DATETIME values are stored in UTC; 05:00 UTC corresponds to 10:30 Asia/Kolkata.
  for(let day=1;day<=7;day++) for(let slot=0;slot<3;slot++) {
-  const start=new Date(); start.setUTCHours(0,0,0,0); start.setUTCDate(start.getUTCDate()+day); start.setUTCHours(5+slot*0.5,0,0,0);
+  const start=new Date(); start.setUTCHours(0,0,0,0); start.setUTCDate(start.getUTCDate()+day); start.setUTCHours(5,slot*30,0,0);
   const end=new Date(start.getTime()+30*60*1000);
   const fmt=d=>d.toISOString().slice(0,19).replace('T',' ');
   await connection.execute(
