@@ -30,8 +30,12 @@ async function collect(input,orgId,branchId,actorId){
   return result[0];
  }catch(e){await c.rollback().catch(()=>{});if(e.code==='ER_DUP_ENTRY')throw new HttpError(409,'DONATION_OR_UNIT_CODE_EXISTS','Donation or unit code already exists.');throw e;}finally{c.release();}
 }
+async function listOwn(userId){
+ const [rows]=await pool.execute("SELECT dn.public_id AS publicId,dn.donation_code AS donationCode,dn.collected_at AS collectedAt,dn.collection_status AS collectionStatus FROM donations dn JOIN donors d ON d.id=dn.donor_id WHERE d.user_id=? AND dn.collection_status='COLLECTED' ORDER BY dn.collected_at DESC LIMIT 200",[userId]);
+ return rows;
+}
 async function listScoped(orgId,branchId){
  const [rows]=await pool.execute("SELECT dn.public_id AS publicId,dn.donation_code AS donationCode,dn.collected_at AS collectedAt,dn.collection_status AS collectionStatus,d.public_id AS donorPublicId,cu.unit_code AS unitCode,cu.status AS unitStatus FROM donations dn JOIN donors d ON d.id=dn.donor_id JOIN blood_bank_branches b ON b.id=dn.branch_id JOIN organizations o ON o.id=dn.organization_id LEFT JOIN collected_units cu ON cu.donation_id=dn.id WHERE o.public_id=? AND b.public_id=? ORDER BY dn.collected_at DESC LIMIT 200",[orgId,branchId]);
  return rows;
 }
-module.exports={collect,listScoped};
+module.exports={collect,listScoped,listOwn};
