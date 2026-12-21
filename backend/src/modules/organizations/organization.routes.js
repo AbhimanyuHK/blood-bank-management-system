@@ -11,7 +11,8 @@ const {organizationCreateSchema,organizationUpdateSchema,branchCreateSchema,memb
 const service=require('./organization.service');
 const router=express.Router();
 const idParam=(req,res,next)=>{const p=publicIdParamsSchema.safeParse(req.params);if(!p.success)return next(new HttpError(422,'VALIDATION_ERROR','A valid public UUID is required.'));next();};
-router.use(authenticate);\nrouter.get('/platform/directory',requirePlatformPermission('platform.organizations.manage'),asyncHandler(async(req,res)=>res.json({data:await service.listPlatformOrganizations(req.query),meta:{requestId:req.id}})));
+router.use(authenticate);
+router.get('/platform/directory',requirePlatformPermission('platform.organizations.manage'),asyncHandler(async(req,res)=>res.json({data:await service.listPlatformOrganizations(req.query),meta:{requestId:req.id}})));
 router.post('/',requirePlatformPermission('platform.organizations.manage'),validate(organizationCreateSchema),asyncHandler(async(req,res)=>res.status(201).json({data:await service.createOrganization(req.body,req.auth.userId),meta:{requestId:req.id}})));
 router.get('/roles',requirePermission('organization.roles.read',{organizationWide:true}),asyncHandler(async(req,res)=>res.json({data:await service.listRoles(),meta:{requestId:req.id}})));
 router.patch('/:publicId/status',idParam,matchOrganizationContext,requirePlatformPermission('organization.approve'),validate(organizationStatusSchema),asyncHandler(async(req,res)=>res.json({data:await service.updateOrganizationStatus(req.params.publicId,req.body.status),meta:{requestId:req.id}})));
