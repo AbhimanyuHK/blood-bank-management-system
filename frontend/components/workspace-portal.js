@@ -13,7 +13,7 @@ export default function WorkspacePortal({type}){
  const eligible=orgs.filter(o=>type==='hospital'?o.organizationType==='HOSPITAL':type==='blood-bank'?o.organizationType==='BLOOD_BANK':true);
  const [org,setOrg]=useState(''),[branch,setBranch]=useState(''),[branches,setBranches]=useState([]),[tab,setTab]=useState(type==='platform'?'organizations':type==='hospital'?'overview':'appointments');
  const [rows,setRows]=useState([]),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[status,setStatus]=useState('');
- const selected=eligible.find(o=>o.publicId===org)||eligible[0];const branchList=branches.filter(b=>!selected||b.organizationPublicId===selected.publicId);const selectedBranch=branchList.find(b=>b.branchPublicId===branch)||branchList[0];
+ const selected=eligible.find(o=>o.publicId===org)||eligible[0];const branchList=branches.filter(b=>!selected||(b.organizationPublicId===selected.publicId&&(selected.organizationWide||!selected.branches?.length||selected.branches.some(x=>x.publicId===b.branchPublicId))));const selectedBranch=branchList.find(b=>b.branchPublicId===branch)||branchList[0];
  const ctx={token,org:selected?.publicId,branch:selectedBranch?.branchPublicId};
  const tabs=type==='blood-bank'?[['appointments','Appointments'],['requests','Blood requests'],['inventory','Inventory'],['laboratory','Laboratory'],['components','Components'],['issues','Issues & dispatch']]:type==='hospital'?[['overview','Overview'],['requests','Blood requests'],['departments','Departments'],['integrations','ERP / HIS']]:[['organizations','Organizations']];
  const load=useCallback(async()=>{

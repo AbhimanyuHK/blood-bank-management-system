@@ -55,7 +55,7 @@ npm install
 npm run dev
 ~~~
 
-Open http://localhost:3000. The frontend uses NEXT_PUBLIC_API_BASE_URL to reach the API. The root .env must allow the frontend origin in CORS_ORIGINS.
+Open http://localhost:3000. The frontend uses NEXT_PUBLIC_API_BASE_URL to reach the API. The root .env must allow the frontend origin in CORS_ORIGINS. Donor services are available at /donor, public requests at /requests, hospital operations at /hospital, blood-bank operations at /operations and platform administration at /platform. The root dashboard also shows the workspaces allowed by the signed-in account.
 
 ## Application surfaces
 
@@ -69,7 +69,7 @@ Open http://localhost:3000. The frontend uses NEXT_PUBLIC_API_BASE_URL to reach 
 - Hospital-scoped request submission/listing and hospital-scoped delivery confirmation.
 - Organization-scoped sandbox API client creation, listing, secret rotation and revocation.
 - ERP/HIS client authentication using client ID and secret headers, explicit scopes and Idempotency-Key-protected hospital request submission.
-- The web request form supports hospital organization and optional fulfilling branch context by UUID.
+- The hospital request form selects the user's authorized hospital by display name and offers active blood-bank branches by organization and branch name; internal identifiers are handled by the application.
 
 ### Blood-bank operations
 - Organization/branch administration, memberships and role assignment APIs.
@@ -79,7 +79,7 @@ Open http://localhost:3000. The frontend uses NEXT_PUBLIC_API_BASE_URL to reach 
 - Inventory locations, component movement, request review, qualified item-level clinical allocation review, component reservation, issue preparation/dual authorization/issue, dispatch and delivery confirmation.
 - Operations workspace at /operations provides an authenticated branch-scoped interface to these workflows.
 
-The web portal includes donor, request and operations workspaces. Organization onboarding and member administration endpoints are API-driven; the repository does not yet provide a polished visual admin console for every organization-management action.
+The web portal now includes distinct donor, public recipient, hospital, blood-bank operations and platform organization-directory workspaces. See [document/ROLE_BASED_UI_AND_RELEASE_PLAN.md](document/ROLE_BASED_UI_AND_RELEASE_PLAN.md) for the UI boundaries and production integration gates. Some advanced organization/member administration and external-provider workflows remain permission- and provider-dependent.
 
 ## Demo users and sample data (development/test only)
 
