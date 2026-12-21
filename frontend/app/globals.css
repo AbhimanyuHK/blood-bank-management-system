@@ -25,3 +25,9 @@
 }
 .secondary-button:hover { background: #f1f5f9; }
 .secondary-button:disabled { opacity: .55; cursor: not-allowed; }
+
+/* Role-based workspace refinements */
+textarea{width:100%;border:1px solid #dce6e2;background:#fff;border-radius:9px;padding:12px 14px;color:var(--ink);font:inherit;resize:vertical}
+.secondary-button{border:1px solid #cbd5e1;border-radius:9px;padding:9px 13px;background:#fff;color:#243247;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.secondary-button:hover{background:#f1f5f9}
+@media(max-width:680px){.sidebar nav{display:flex;overflow-x:auto}.nav-item{white-space:nowrap}}

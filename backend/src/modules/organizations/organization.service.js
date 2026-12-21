@@ -91,4 +91,19 @@ async function createDepartment(orgPublicId,input){
  try{const [r]=await pool.execute('INSERT INTO hospital_departments (public_id,hospital_id,department_code,name) VALUES (UUID(),?,?,?)',[orgs[0].organization_id,input.departmentCode,input.name]);const [rows]=await pool.execute('SELECT public_id AS publicId,department_code AS departmentCode,name,status FROM hospital_departments WHERE id=?',[r.insertId]);return rows[0];}catch(e){duplicate(e,'A department with this code already exists in the hospital.');}
 }
 async function listDepartments(orgPublicId){const [rows]=await pool.execute(`SELECT d.public_id AS publicId,d.department_code AS departmentCode,d.name,d.status FROM hospital_departments d JOIN hospitals h ON h.organization_id=d.hospital_id JOIN organizations o ON o.id=h.organization_id WHERE o.public_id=? ORDER BY d.name`,[orgPublicId]);return rows;}
-module.exports={createOrganization,getOrganization,updateOrganization,updateOrganizationStatus,updateBranchStatus,createBranch,listBranches,addMembership,listMemberships,updateMembership,assignRole,listRoles,createDepartment,listDepartments};
+
+async function listPlatformOrganizations(filters={}) {
+ const type=['BLOOD_BANK','HOSPITAL'].includes(filters.type)?filters.type:null;
+ const status=['PENDING_APPROVAL','ACTIVE','SUSPENDED','CLOSED'].includes(filters.status)?filters.status:null;
+ const search=typeof filters.search==='string'?filters.search.trim().slice(0,100):'';
+ const [rows]=await pool.execute(`SELECT o.public_id AS publicId,o.organization_type AS organizationType,o.display_name AS displayName,
+ o.legal_name AS legalName,o.city,o.state_or_region AS stateOrRegion,o.status,o.created_at AS createdAt,
+ (SELECT COUNT(*) FROM organization_memberships m WHERE m.organization_id=o.id AND m.membership_status='ACTIVE') AS activeMembers,
+ (SELECT COUNT(*) FROM blood_bank_branches b WHERE b.organization_id=o.id) AS branchCount
+ FROM organizations o WHERE (? IS NULL OR o.organization_type=?) AND (? IS NULL OR o.status=?)
+ AND (?='' OR o.display_name LIKE CONCAT('%',?,'%') OR o.legal_name LIKE CONCAT('%',?,'%') OR o.city LIKE CONCAT('%',?,'%'))
+ ORDER BY FIELD(o.status,'PENDING_APPROVAL','ACTIVE','SUSPENDED','CLOSED'),o.display_name LIMIT 250`,
+ [type,type,status,status,search,search,search,search]);
+ return rows;
+}
+module.exports={createOrganization,getOrganization,updateOrganization,updateOrganizationStatus,updateBranchStatus,createBranch,listBranches,addMembership,listMemberships,updateMembership,assignRole,listRoles,createDepartment,listDepartments,listPlatformOrganizations};

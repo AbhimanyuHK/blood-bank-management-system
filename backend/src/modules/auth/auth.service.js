@@ -124,4 +124,29 @@ async function logout(rawToken) {
   await pool.execute('UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, NOW(3)) WHERE token_hash = ?', [hashToken(rawToken)]);
 }
 
-module.exports = { register, login, rotateRefreshToken, logout, cookieOptions, REFRESH_COOKIE };
+
+async function getIdentity(userId) {
+ const [rows]=await pool.execute(`
+ SELECT r.code roleCode,r.scope_type scopeType,o.public_id organizationPublicId,o.display_name organizationName,
+ o.organization_type organizationType,o.status organizationStatus,b.public_id branchPublicId,b.name branchName,p.code permissionCode
+ FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id AND r.is_active=TRUE
+ LEFT JOIN organizations o ON o.id=ura.organization_id
+ LEFT JOIN organization_memberships om ON om.organization_id=ura.organization_id AND om.user_id=ura.user_id AND om.membership_status='ACTIVE'
+ LEFT JOIN blood_bank_branches b ON b.id=ura.branch_id AND b.organization_id=ura.organization_id AND b.status='ACTIVE'
+ LEFT JOIN role_permissions rp ON rp.role_id=r.id LEFT JOIN permissions p ON p.id=rp.permission_id
+ WHERE ura.user_id=? AND ura.revoked_at IS NULL AND
+ (r.scope_type='PLATFORM' OR (om.id IS NOT NULL AND o.status='ACTIVE'))
+ ORDER BY o.display_name,b.name,r.code,p.code`,[userId]);
+ const orgs=new Map(),platformRoles=new Set(),platformPermissions=new Set();
+ for(const row of rows){
+  if(row.scopeType==='PLATFORM'){platformRoles.add(row.roleCode);if(row.permissionCode)platformPermissions.add(row.permissionCode);continue;}
+  if(!orgs.has(row.organizationPublicId))orgs.set(row.organizationPublicId,{publicId:row.organizationPublicId,name:row.organizationName,organizationType:row.organizationType,status:row.organizationStatus,roles:[],branches:[],permissions:[]});
+  const org=orgs.get(row.organizationPublicId);
+  if(!org.roles.includes(row.roleCode))org.roles.push(row.roleCode);
+  if(row.branchPublicId&&!org.branches.some(b=>b.publicId===row.branchPublicId))org.branches.push({publicId:row.branchPublicId,name:row.branchName});
+  if(row.permissionCode&&!org.permissions.includes(row.permissionCode))org.permissions.push(row.permissionCode);
+ }
+ const [users]=await pool.execute('SELECT public_id AS userId,full_name AS fullName,email,phone_e164 AS phoneE164,account_status AS accountStatus FROM users WHERE id=?',[userId]);
+ return {...(users[0]||{}),platformRoles:[...platformRoles],platformPermissions:[...platformPermissions],organizations:[...orgs.values()]};
+}
+module.exports = { register, login, rotateRefreshToken, logout, cookieOptions, REFRESH_COOKIE, getIdentity };
