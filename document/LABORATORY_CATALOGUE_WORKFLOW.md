@@ -6,7 +6,7 @@ BloodLink supports both a synthetic development workflow and a real, governed wo
 
 ### A. Development/test simulation
 
-This mode is for verifying UI, API, audit and independent-review mechanics. It creates three synthetic catalogue rows named `SIM_WORKFLOW_A`, `SIM_WORKFLOW_B` and `SIM_WORKFLOW_C`. Their descriptions explicitly say **NOT FOR CLINICAL USE**. They do not describe real laboratory procedures or result interpretation.
+This mode is for verifying UI, API, audit and independent-review mechanics. It creates three synthetic catalogue rows named `SIM_WORKFLOW_A`, `SIM_WORKFLOW_B` and `SIM_WORKFLOW_C`. Their descriptions explicitly say **NOT FOR CLINICAL USE**. They do not describe real laboratory procedures or result interpretation. Simulated results are also blocked from satisfying the component-processing gate, even if they are reviewed.
 
 1. Use an isolated development/test database only.
 2. Set `APP_ENV=development` and `DB_SEED_SIMULATED_LAB_CATALOGUE=true` in the repository-root `.env`.
