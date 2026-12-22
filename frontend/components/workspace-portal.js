@@ -149,7 +149,7 @@ function LaboratoryWorkspace({ctx,onError,onNotice,onRefresh}){
   if(!ctx.org||!ctx.branch)return;
   setBusy(true);onError('');
   try{
-   const [a,b,c,d]=await Promise.all([call('/operations/laboratory/samples',ctx),call('/operations/laboratory/eligible-units',ctx),call('/operations/laboratory/test-catalog',ctx),call('/operations/laboratory/catalogue',ctx)]);
+   const [a,b,c,d]=await Promise.all([call('/operations/laboratory/samples',ctx),call('/operations/laboratory/eligible-units',ctx),call('/operations/laboratory/test-catalog',ctx),ctx.permissions.includes('laboratory.catalog.manage')?call('/operations/laboratory/catalogue',ctx):Promise.resolve([])]);
    setSamples(Array.isArray(a)?a:[]);setUnits(Array.isArray(b)?b:[]);setCatalog(Array.isArray(c)?c:[]);setCatalogueEntries(Array.isArray(d)?d:[]);
    const detail=await Promise.all((Array.isArray(a)?a:[]).map(async s=>[s.publicId,await call('/operations/laboratory/samples/'+s.publicId+'/tests',ctx)]));
    setRuns(Object.fromEntries(detail));
@@ -170,7 +170,7 @@ function LaboratoryWorkspace({ctx,onError,onNotice,onRefresh}){
  async function recordTest(e){e.preventDefault();setBusy(true);onError('');try{await call('/operations/laboratory/samples/'+selected+'/tests',ctx,'POST',{testCode,runReference,resultCode,resultSummary:resultSummary||undefined,instrumentReference:instrumentReference||undefined});setRunReference('');setResultCode('');setResultSummary('');setInstrumentReference('');onNotice('Test result recorded and submitted for independent review.');await reload();}catch(e){onError(e.message);}finally{setBusy(false);}}
  async function review(run,accepted){setBusy(true);onError('');try{await call('/operations/laboratory/test-runs/'+run+'/review',ctx,'POST',{accepted,notes:reviewNotes||undefined});setReviewNotes('');onNotice(accepted?'Laboratory result accepted.':'Laboratory result rejected.');await reload();}catch(e){onError(e.message);}finally{setBusy(false);}}
  return <div className="laboratory-workspace">
-  <section className="panel">
+  {ctx.permissions.includes('laboratory.catalog.manage')&&<section className="panel">
    <div className="panel-heading"><div><h3>Laboratory test catalogue</h3><p className="muted">Manage this blood bank's real test definitions. New entries remain drafts until an independent authorized medical officer approves them.</p></div><button type="button" className="secondary-button" onClick={()=>setCatalogueOpen(v=>!v)}>{catalogueOpen?'Close':'Add catalogue draft'}</button></div>
    <div className="table-wrap"><table><thead><tr><th>Test</th><th>Protocol</th><th>Type</th><th>Status</th><th>Approval</th><th>Action</th></tr></thead><tbody>
     {catalogueEntries.length===0?<tr><td colSpan="6">No real catalogue entries yet. Add a draft using your laboratory's approved documentation.</td></tr>:catalogueEntries.map(x=><tr key={x.testCode}><td><b>{x.testCode}</b><br/>{x.name}</td><td>{x.protocolVersion}</td><td>{x.catalogueKind}</td><td>{x.status}</td><td>{x.approvedBy||'—'}<br/>{x.approvalReference||''}</td><td>{x.status==='DRAFT'?<button type="button" className="secondary-button" disabled={catalogueBusy} onClick={()=>catalogueAction(x.testCode,'submit')}>Submit</button>:x.status==='SUBMITTED'?(ctx.permissions.includes('laboratory.catalog.approve')?<><input aria-label={'Approval reference for '+x.testCode} placeholder="Clinical approval reference" value={approvalRefs[x.testCode]||''} onChange={e=>setApprovalRefs(v=>({...v,[x.testCode]:e.target.value}))}/><button type="button" className="secondary-button" disabled={catalogueBusy||!(approvalRefs[x.testCode]||'').trim()} onClick={()=>catalogueAction(x.testCode,'approve',{approvalReference:approvalRefs[x.testCode]})}>Approve</button></>:<span>Awaiting independent medical officer</span>):x.status==='ACTIVE'?(ctx.permissions.includes('laboratory.catalog.approve')?<button type="button" className="secondary-button" disabled={catalogueBusy} onClick={()=>catalogueAction(x.testCode,'retire')}>Retire</button>:<span>Active</span>):<span>—</span>}</td></tr>)}
@@ -187,7 +187,7 @@ function LaboratoryWorkspace({ctx,onError,onNotice,onRefresh}){
     <div className="form-actions"><button className="primary-button" disabled={catalogueBusy}>{catalogueBusy?'Saving…':'Save draft'}</button></div>
    </form>}
    <p className="muted">Approval is a separate permission. The author cannot approve their own catalogue entry. Simulated entries, when enabled in development, are labelled separately and are never available in production.</p>
-  </section>
+  </section>}
   <section className="panel"><div className="panel-heading"><div><h3>Register collected unit</h3><p className="muted">Only quarantined units awaiting testing at this branch are selectable.</p></div><span className="count-pill">{units.length} awaiting</span></div>
    <form className="profile-grid" onSubmit={createSample}>
     <label className="field"><span>Collected blood unit</span><select required value={unitPublicId} onChange={e=>setUnitPublicId(e.target.value)}><option value="">Select a collected unit</option>{units.map(u=><option key={u.publicId} value={u.publicId}>{u.unitCode} · {u.donorName||'Donor'} · {u.status}</option>)}</select></label>
