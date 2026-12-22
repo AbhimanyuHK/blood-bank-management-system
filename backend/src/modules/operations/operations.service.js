@@ -224,14 +224,14 @@ async function submitCatalogueEntry(orgId,actorId,testCode) {
     return {testCode,status:'SUBMITTED'};
   });
 }
-async function approveCatalogueEntry(orgId,actorId,testCode,input) {
+async function approveCatalogueEntry(orgId,branchId,actorId,testCode,input) {
   return tx(async c=>{
     const [rows]=await c.execute("SELECT c.id,c.organization_id,c.status,c.created_by_user_id AS creator,c.test_code AS testCode,c.protocol_version AS protocolVersion FROM lab_test_catalog c JOIN organizations o ON o.id=c.organization_id WHERE o.public_id=? AND c.test_code=? AND c.catalogue_kind='REAL' FOR UPDATE",[orgId,testCode]);
     const item=rows[0]; if(!item) throw notFound('LAB_CATALOGUE_ENTRY_NOT_FOUND','Catalogue entry not found.');
     if(item.status!=='SUBMITTED') throw new HttpError(409,'LAB_CATALOGUE_NOT_SUBMITTED','Only submitted entries can be approved.');
     const [approverRoles]=await c.execute(
-      "SELECT r.code FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE ura.user_id=? AND ura.organization_id=? AND ura.revoked_at IS NULL AND r.is_active=TRUE AND (r.code='MEDICAL_OFFICER' OR (?=TRUE AND r.code='BLOOD_BANK_SUPER_USER')) AND (ura.branch_id IS NULL OR ura.branch_id=(SELECT id FROM blood_bank_branches WHERE organization_id=? AND status='ACTIVE' ORDER BY id LIMIT 1)) ORDER BY CASE r.code WHEN 'MEDICAL_OFFICER' THEN 1 WHEN 'BLOOD_BANK_SUPER_USER' THEN 2 ELSE 3 END LIMIT 1",
-      [actorId,item.organization_id,env.NODE_ENV!=='production',item.organization_id]
+      "SELECT r.code FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE ura.user_id=? AND ura.organization_id=? AND ura.revoked_at IS NULL AND r.is_active=TRUE AND (r.code='MEDICAL_OFFICER' OR (?=TRUE AND r.code='BLOOD_BANK_SUPER_USER')) AND (ura.branch_id IS NULL OR ura.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=? AND organization_id=?)) ORDER BY CASE r.code WHEN 'MEDICAL_OFFICER' THEN 1 WHEN 'BLOOD_BANK_SUPER_USER' THEN 2 ELSE 3 END LIMIT 1",
+      [actorId,item.organization_id,env.NODE_ENV!=='production',branchId,item.organization_id]
     );
     const approverRoleCode=approverRoles[0]?.code;
     if(!approverRoleCode) throw new HttpError(403,'CATALOGUE_APPROVAL_ROLE_REQUIRED','Only an authorized Medical Officer, or a Blood Bank Super User in development/test mode, may approve a real laboratory catalogue entry.');
