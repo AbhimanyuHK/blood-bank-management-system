@@ -29,7 +29,7 @@ function Field({ label, ...props }) {
 void Field;
 
 export default function Home() {
-  const { token, user, loading, signIn, signOut } = useAuth();
+  const { token, user, loading, signOut } = useAuth();
   const [tab, setTab] = useState('overview');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
