@@ -44,7 +44,7 @@ export default function WorkspacePortal({type}){
  {type==='blood-bank'&&<><div className="welcome-card"><div><p className="eyebrow">BLOOD BANK OPERATIONS</p><h2>{selectedBranch?.branchName||'Choose a branch'}</h2><p>Manage donor visits, testing, stock and request fulfilment.</p></div><div className="welcome-symbol">✚</div></div><div className="metric-grid"><div className="metric-card"><span>Current queue</span><strong>{rows.length}</strong><small>Records in this view</small></div><div className="metric-card"><span>Blood bank</span><strong>{selected?.name||'—'}</strong><small>Authorized organization</small></div><div className="metric-card"><span>Branch</span><strong>{selectedBranch?.branchName||'—'}</strong><small>Operating location</small></div></div><div className="panel"><div className="panel-heading"><div><p className="eyebrow">OPERATIONAL QUEUE</p><h2>{tabs.find(x=>x[0]===tab)?.[1]}</h2><p className="muted">Actions use selected records. Internal IDs remain hidden.</p></div><button className="secondary-button" onClick={load} disabled={busy}>Refresh</button></div>
  {tab==='appointments'&&<AppointmentSlotCreator ctx={ctx} busy={busy} onError={setError} onNotice={setNotice} onCreated={load}/>}
  {tab==='appointments'?<DataTable rows={rows} cols={[{k:'donorName',t:'Donor'},{k:'appointmentStartAt',t:'Appointment',render:r=>new Date(r.appointmentStartAt).toLocaleString()},{k:'status',t:'Status'},{k:'action',t:'Action',render:r=><AppointmentActions row={r} ctx={ctx} busy={busy} onRefresh={load} onError={setError} onNotice={setNotice}/>}]}/>
- :tab==='requests'?<RequestAllocationWorkspace ctx={ctx} rows={rows} busy={busy} onError={setError} onNotice={setNotice} onRefresh={load}/>
+ :tab==='requests'?<RequestAllocationWorkspace ctx={ctx} rows={rows} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :tab==='inventory'?<InventoryWorkspace ctx={ctx} rows={rows} busy={busy} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :tab==='laboratory'?<LaboratoryWorkspace ctx={ctx} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :tab==='components'?<ComponentWorkspace ctx={ctx} onError={setError} onNotice={setNotice} onRefresh={load}/>
@@ -94,7 +94,7 @@ function InventoryWorkspace({ctx,rows,busy,onError,onNotice,onRefresh}){
 }
 
 
-function RequestAllocationWorkspace({ctx,rows,busy,onError,onNotice,onRefresh}){
+function RequestAllocationWorkspace({ctx,rows,onError,onNotice,onRefresh}){
  const [selected,setSelected]=useState(''),[items,setItems]=useState([]),[stock,setStock]=useState([]),[loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[components,setComponents]=useState({});
  const demo=ctx.demoSuperUserMode;
  async function choose(id){setSelected(id);setItems([]);setLoading(true);onError('');try{const [detail,inventory]=await Promise.all([call('/operations/requests/'+id+'/items',ctx),call('/operations/inventory',ctx)]);setItems(Array.isArray(detail)?detail:[]);setStock(Array.isArray(inventory)?inventory:[]);}catch(e){onError(e.message);}finally{setLoading(false);}}
@@ -461,6 +461,9 @@ function ComponentWorkspace({ctx,onError,onNotice,onRefresh}){
  </div>;
 }
 
+
+// Core ESLint does not count JSX tags as variable references; these are rendered below.
+void [SelectField, DataTable, InventoryWorkspace, RequestAllocationWorkspace, IssueDispatchWorkspace, AppointmentSlotCreator, AppointmentActions, LaboratoryWorkspace, ComponentWorkspace, HospitalDeliveries, HospitalRequest];
 
 function HospitalDeliveries({ctx,rows,busy,onRefresh,onError,onNotice}) {
  const [saving,setSaving]=useState(false),[receiver,setReceiver]=useState({}),[condition,setCondition]=useState({}),[notes,setNotes]=useState({});
