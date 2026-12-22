@@ -38,18 +38,20 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [destination, setDestination] = useState('');
+  const [destinationReady, setDestinationReady] = useState(false);
 
   useEffect(() => {
     const requested = safeNext(new URLSearchParams(window.location.search).get('next'));
     setDestination(requested);
+    setDestinationReady(true);
   }, []);
 
   useEffect(() => {
-    if (!loading && token && user) {
+    if (destinationReady && !loading && token && user) {
       const target = destination && canAccess(user, destination) ? destination : defaultWorkspace(user);
       router.replace(target);
     }
-  }, [loading, token, user, destination, router]);
+  }, [destinationReady, loading, token, user, destination, router]);
 
   async function submit(event) {
     event.preventDefault();
@@ -101,7 +103,7 @@ export default function LoginPage() {
               <label className="field"><span>Email address</span><input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" /></label>
               <label className="field"><span>Phone (E.164)</span><input placeholder="+919876543210" value={phoneE164} onChange={event => setPhoneE164(event.target.value)} /></label>
             </> : <label className="field"><span>Email or phone</span><input required value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" /></label>}
-            <label className="field"><span>Password</span><input required type="password" minLength={10} value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
+            <label className="field"><span>Password</span><input required type="password" minLength={12} pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{12,128}" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
             <button className="primary-button" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
           </form>
           <p className="switch-mode">{mode === 'login' ? 'New to BloodLink?' : 'Already registered?'} <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</button></p>
