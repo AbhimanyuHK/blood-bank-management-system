@@ -22,4 +22,12 @@ describe('operations route authentication boundary',()=>{
   const response=await request(app).get('/api/v1/operations/inventory');
   expect(response.status).toBe(401);
  });
+ test('issue reservation queue requires authenticated branch-scoped access',async()=>{
+  const response=await request(app).get('/api/v1/operations/issues/reservations');
+  expect(response.status).toBe(401);
+ });
+ test('demo issue authorization requires an authenticated branch-scoped user',async()=>{
+  const response=await request(app).post('/api/v1/operations/issues/00000000-0000-4000-8000-000000000001/demo-authorize');
+  expect(response.status).toBe(401);
+ });
 });
