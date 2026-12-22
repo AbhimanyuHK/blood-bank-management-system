@@ -23,8 +23,16 @@ Apply scripts in strict order to the `blood_bank` database. Run `database/00_cre
 | V015 | `V015__clinical_allocation_permission.sql` | Dedicated clinical allocation permission, separate from operational request review |
 | V016 | `V016__organization_testing_super_users.sql` | Blood-bank-only and hospital-only testing super-user roles and permission grants |
 | V017 | `V017__governed_laboratory_catalogue.sql` | Organization-scoped catalogue drafts, independent approval, simulated/real separation and audit trail |
+| V018 | `V018__laboratory_reviewer_role_audit.sql` | Persist reviewer role and audit independent laboratory review |
+| V019 | `V019__medical_officer_laboratory_review_queue.sql` | Scoped Medical Officer laboratory review access |
+| V020 | `V020__super_user_test_mode_catalogue_approval.sql` | Demo Super User catalogue approval mode |
+| V021 | `V021__demo_super_user_audit_modes.sql` | Explicit demo audit modes for single-login workflows |
+| V022 | `V022__mark_historical_super_user_approvals_demo_only.sql` | Mark historical Super User approvals as demo-only |
+| V023 | `V023__demo_component_blood_group_entry.sql` | Audited non-clinical component blood-group entry |
+| V024 | `V024__issue_preparation_and_demo_authorization.sql` | Separate issue preparation from authorization; support explicit demo authorization |
+| V025 | `V025__dispatch_preparation_audit.sql` | Separate dispatch preparation from physical dispatch hand-off |
 
-All V001-V017 migration files are present. V012 adds persisted independent review metadata; V013 adds public UUIDs to operational tables; V014 adds item-level clinical allocation review traceability; V015 adds a dedicated clinical allocation permission; V016 adds organization-scoped testing super-user roles without granting platform access. V017 adds organization-scoped laboratory catalogue governance; existing active catalogue rows are returned to draft because their legacy records lack approval provenance. V018 records the role of each laboratory result reviewer and explicitly grants the Blood Bank Super User independent result-review permission. V019 grants Medical Officers access to the scoped laboratory review queue without granting sample registration or test-entry permission. The V006 filename retains the original planned name; stock reservations are created in V007 because they depend on request items created there.
+All V001-V025 migration files are present. V012 adds persisted independent review metadata; V013 adds public UUIDs to operational tables; V014 adds item-level clinical allocation review traceability; V015 adds a dedicated clinical allocation permission; V016 adds organization-scoped testing super-user roles without granting platform access. V017 adds organization-scoped laboratory catalogue governance; existing active catalogue rows are returned to draft because their legacy records lack approval provenance. V018 records the role of each laboratory result reviewer and explicitly grants the Blood Bank Super User independent result-review permission. V019 grants Medical Officers access to the scoped laboratory review queue without granting sample registration or test-entry permission. The V006 filename retains the original planned name; stock reservations are created in V007 because they depend on request items created there.
 
 ## Run migrations with Node.js
 
