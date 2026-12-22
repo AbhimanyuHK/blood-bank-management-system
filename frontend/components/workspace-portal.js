@@ -48,7 +48,7 @@ export default function WorkspacePortal({type}){
  :tab==='inventory'?<InventoryWorkspace ctx={ctx} rows={rows} busy={busy} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :tab==='laboratory'?<LaboratoryWorkspace ctx={ctx} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :tab==='components'?<ComponentWorkspace ctx={ctx} onError={setError} onNotice={setNotice} onRefresh={load}/>
- :<DataTable rows={rows} cols={[{k:'issueCode',t:'Issue'},{k:'status',t:'Status'},{k:'createdAt',t:'Created'}]}/>}</div></>}
+ :<IssueDispatchWorkspace ctx={ctx} rows={rows} busy={busy} onError={setError} onNotice={setNotice} onRefresh={load}/>}</div></>}
  {type==='hospital'&&<><div className="welcome-card"><div><p className="eyebrow">HOSPITAL SERVICES</p><h2>{selected?.name||'Your hospital'}</h2><p>Manage hospital requests and delivery tracking.</p></div><div className="welcome-symbol">✚</div></div>{tab==='overview'&&<div className="metric-grid"><div className="metric-card"><span>Requests</span><strong>{rows.length}</strong><small>Hospital requests</small></div><div className="metric-card"><span>Roles</span><strong>{selected?.roles?.join(', ')||'—'}</strong><small>Authorized roles</small></div><div className="metric-card"><span>Workspace</span><strong>Hospital</strong><small>Organization scoped</small></div></div>}
  {tab==='overview'&&<div className="panel"><h2>Recent requests</h2><DataTable rows={rows} cols={[{k:'requestNumber',t:'Request'},{k:'urgency',t:'Urgency'},{k:'status',t:'Status'},{k:'fulfillingBloodBank',t:'Blood bank'},{k:'requestedAt',t:'Submitted',render:r=>new Date(r.requestedAt).toLocaleString()}]}/></div>}
  {tab==='requests'&&<HospitalRequest ctx={ctx} branches={branches} done={async msg=>{setNotice(msg);await load();}} fail={setError}/>}
@@ -116,6 +116,44 @@ function RequestAllocationWorkspace({ctx,rows,busy,onError,onNotice,onRefresh}){
    ]}/>}
   </div>}
   <div className="notice-card"><b>Production control</b><p>Production reservation still requires an independent qualified clinical allocation review recorded against the approved policy version. This demo screen never substitutes a demo review for that requirement.</p></div>
+ </div>;
+}
+
+function IssueDispatchWorkspace({ctx,rows,busy,onError,onNotice,onRefresh}){
+ const [reservations,setReservations]=useState([]),[selectedRequest,setSelectedRequest]=useState(''),[selectedReservations,setSelectedReservations]=useState([]),[saving,setSaving]=useState(false),[carrierReference,setCarrierReference]=useState('');
+ const canPrepare=ctx.permissions.includes('issue.prepare'),canAuthorize=ctx.permissions.includes('issue.authorize'),canRecord=ctx.permissions.includes('issue.record'),canDispatch=ctx.permissions.includes('dispatch.create'),canUpdateDispatch=ctx.permissions.includes('dispatch.record');
+ const refresh=useCallback(async()=>{if(!ctx.org||!ctx.branch)return;try{const data=await call('/operations/issues/reservations',ctx);setReservations(Array.isArray(data)?data:[]);}catch(e){onError(e.message);}},[ctx.token,ctx.org,ctx.branch]);
+ useEffect(()=>{refresh();},[refresh]);
+ const requestGroups=Object.values(reservations.reduce((acc,r)=>{(acc[r.requestPublicId]??={requestPublicId:r.requestPublicId,requestNumber:r.requestNumber,urgency:r.urgency,items:[]}).items.push(r);return acc;},{}));
+ const activeGroup=requestGroups.find(x=>x.requestPublicId===selectedRequest);
+ function toggle(id,checked){setSelectedReservations(v=>checked?[...v,id]:v.filter(x=>x!==id));}
+ async function prepare(){if(!activeGroup||!selectedReservations.length)return;setSaving(true);onError('');try{await call('/operations/issues',ctx,'POST',{requestPublicId:selectedRequest,reservationPublicIds:selectedReservations});setSelectedReservations([]);setSelectedRequest('');onNotice('Issue prepared. Preparation is not authorization.');await onRefresh();await refresh();}catch(e){onError(e.message);}finally{setSaving(false);}}
+ async function issueAction(id,action){setSaving(true);onError('');try{const result=await call('/operations/issues/'+id+'/'+action,ctx,'POST',{});onNotice(action==='demo-authorize'?'Issue authorized in DEMO mode — NOT CLINICAL.':action==='authorize'?'Issue independently authorized.': 'Issue recorded: '+result.status+'. '+(result.authorizationMode==='DEMO'?'DEMO — NOT CLINICAL.':''));await onRefresh();}catch(e){onError(e.message);}finally{setSaving(false);}}
+ async function createDispatch(issuePublicId){setSaving(true);onError('');try{await call('/operations/dispatches',ctx,'POST',{issuePublicId,carrierReference:carrierReference.trim()||undefined});setCarrierReference('');onNotice('Dispatch record prepared.');await onRefresh();}catch(e){onError(e.message);}finally{setSaving(false);}}
+ async function dispatchStatus(id,status){setSaving(true);onError('');try{await call('/operations/dispatches/'+id+'/status',ctx,'PATCH',{status});onNotice('Dispatch status updated to '+status+'.');await onRefresh();}catch(e){onError(e.message);}finally{setSaving(false);}}
+ return <div className="stack">
+  {ctx.demoSuperUserMode&&<div className="notice-card"><b>DEMO ISSUE & DISPATCH — NOT CLINICAL</b><p>Demo issue authorization is a separate, audited demo action. It does not establish clinical authorization or permission for patient use. Production authorization continues to require a different qualified user from the preparer.</p></div>}
+  <section className="panel">
+   <div className="panel-heading"><div><h3>Prepare issue from active reservations</h3><p className="muted">Select reservations belonging to one approved request. Only active reservations appear.</p></div><button className="secondary-button" disabled={saving||busy} onClick={refresh}>Refresh stock reservations</button></div>
+   {!canPrepare?<p className="muted">Your account does not have issue preparation permission.</p>:requestGroups.length===0?<div className="empty-state">No active reservations are waiting for issue preparation.</div>:<>
+    <label className="field"><span>Approved blood request</span><select value={selectedRequest} onChange={e=>{setSelectedRequest(e.target.value);setSelectedReservations([]);}}><option value="">Select request</option>{requestGroups.map(g=><option key={g.requestPublicId} value={g.requestPublicId}>{g.requestNumber} · {g.urgency} · {g.items.length} active reservation(s)</option>)}</select></label>
+    {activeGroup&&<><DataTable rows={activeGroup.items} cols={[
+     {k:'componentCode',t:'Reserved component'},{k:'componentTypeCode',t:'Type'},{k:'bloodGroup',t:'Group'},{k:'componentStatus',t:'Component status'},{k:'reservationStatus',t:'Reservation'},{k:'expiresAt',t:'Expiry',render:r=>r.expiresAt?new Date(r.expiresAt).toLocaleString():'—'},{k:'select',t:'Select',render:r=><input type="checkbox" checked={selectedReservations.includes(r.reservationPublicId)} onChange={e=>toggle(r.reservationPublicId,e.target.checked)} aria-label={'Select '+r.componentCode}/>}
+    ]}/><button className="primary-button" disabled={saving||!selectedReservations.length} onClick={prepare}>Prepare issue ({selectedReservations.length})</button></>}
+   </>}
+  </section>
+  <section className="panel">
+   <div className="panel-heading"><div><h3>Issue register</h3><p className="muted">Preparation, authorization and issue recording are separate audited events.</p></div><button className="secondary-button" disabled={busy||saving} onClick={onRefresh}>Refresh</button></div>
+   {rows.length===0?<div className="empty-state">No issues have been prepared for this branch.</div>:<div className="stack">{rows.map(issue=><article className="panel" key={issue.publicId}>
+    <div className="panel-heading"><div><b>{issue.issueNumber}</b><p className="muted">{issue.requestNumber} · {issue.status}</p></div><span className="count-pill">{issue.authorizationMode==='DEMO'?'DEMO — NOT CLINICAL':issue.authorizationMode||'NOT AUTHORIZED'}</span></div>
+    <p className="muted">Prepared by: {issue.preparedBy||'—'} · Authorized by: {issue.authorizedBy||'—'}</p>
+    {issue.status==='PREPARED'&&<div className="inline-actions">{ctx.demoSuperUserMode&&canAuthorize&&<button className="primary-button" disabled={saving} onClick={()=>issueAction(issue.publicId,'demo-authorize')}>Demo authorize — not clinical</button>}{canAuthorize&&<button className="secondary-button" disabled={saving||issue.preparedBy===user?.fullName} onClick={()=>issueAction(issue.publicId,'authorize')}>Independent authorization</button>}</div>}
+    {issue.status==='AUTHORIZED'&&<div className="inline-actions">{canRecord&&<button className="primary-button" disabled={saving} onClick={()=>issueAction(issue.publicId,'record')}>Record issue</button>}</div>}
+    {issue.status==='ISSUED'&&!issue.dispatchPublicId&&<div className="inline-actions">{canDispatch&&<><input value={carrierReference} onChange={e=>setCarrierReference(e.target.value)} maxLength="120" placeholder="Carrier reference (optional)"/><button className="primary-button" disabled={saving} onClick={()=>createDispatch(issue.publicId)}>Prepare dispatch</button></>}</div>}
+    {issue.dispatchPublicId&&<div className="stack"><p><b>Dispatch {issue.dispatchNumber}</b> · {issue.dispatchStatus} {issue.authorizationMode==='DEMO'?'· DEMO — NOT CLINICAL':''}</p><div className="inline-actions">{issue.dispatchStatus==='PREPARED'&&canUpdateDispatch&&<button className="secondary-button" disabled={saving} onClick={()=>dispatchStatus(issue.dispatchPublicId,'DISPATCHED')}>Mark dispatched</button>}{issue.dispatchStatus==='DISPATCHED'&&canUpdateDispatch&&<button className="secondary-button" disabled={saving} onClick={()=>dispatchStatus(issue.dispatchPublicId,'IN_TRANSIT')}>Mark in transit</button>}</div></div>}
+   </article>)}</div>}
+  </section>
+  <div className="notice-card"><b>Clinical and transport safeguards</b><p>Demo records are simulated and must never be used for patient care. Real clinical authorization remains independent. Dispatch status records logistics only; hospital receipt confirmation is a separate receiving-side action.</p></div>
  </div>;
 }
 
