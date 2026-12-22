@@ -5,7 +5,7 @@ const { registerSchema, loginSchema } = require('./auth.schemas');
 const service = require('./auth.service');
 const { validate } = require('../../middleware/validate');
 const { asyncHandler } = require('../../utils/async-handler');
-const { authLimiter } = require('../../middleware/rate-limiters');
+const { authLimiter, refreshLimiter } = require('../../middleware/rate-limiters');
 const { authenticate } = require('../../middleware/authenticate');
 const { trustedOrigin } = require('../../middleware/trusted-origin');
 const router = express.Router();
@@ -19,7 +19,7 @@ router.post('/login', authLimiter, validate(loginSchema), asyncHandler(async (re
   res.cookie(service.REFRESH_COOKIE, result.refreshToken, service.cookieOptions());
   res.status(200).json({ data: { accessToken: result.accessToken, tokenType: 'Bearer' }, meta: { requestId: req.id } });
 }));
-router.post('/refresh', authLimiter, trustedOrigin, asyncHandler(async (req, res) => {
+router.post('/refresh', refreshLimiter, trustedOrigin, asyncHandler(async (req, res) => {
   const result = await service.rotateRefreshToken(req.cookies?.[service.REFRESH_COOKIE]);
   res.cookie(service.REFRESH_COOKIE, result.refreshToken, service.cookieOptions());
   res.status(200).json({ data: { accessToken: result.accessToken, tokenType: 'Bearer' }, meta: { requestId: req.id } });
