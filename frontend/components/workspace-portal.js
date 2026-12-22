@@ -233,6 +233,9 @@ function ComponentWorkspace({ctx,onError,onNotice,onRefresh}){
  const [protocolVersion,setProtocolVersion]=useState('');
  const [releaseReason,setReleaseReason]=useState('');
  const [releaseProtocol,setReleaseProtocol]=useState('');
+ const [bloodGroup,setBloodGroup]=useState('');
+ const [bloodGroupEvidence,setBloodGroupEvidence]=useState('');
+ const [bloodGroupNotes,setBloodGroupNotes]=useState('');
  const [busy,setBusy]=useState(false);
  const canReadLab=ctx.permissions.includes('laboratory.sample.manage');
  const canProcess=ctx.permissions.includes('component.process');
@@ -279,6 +282,15 @@ function ComponentWorkspace({ctx,onError,onNotice,onRefresh}){
   try{await call('/operations/components/'+selected+'/tests/'+resultPublicId+'/review',ctx,'POST',{accepted});onNotice(ctx.demoSuperUserMode?(accepted?'Component test accepted — DEMO SUPER USER REVIEW, NOT CLINICAL.':'Component test rejected — DEMO MODE.'):(accepted?'Component test accepted.':'Component test rejected.'));await reload();}
   catch(e){onError(e.message);}finally{setBusy(false);}
  }
+ async function verifyBloodGroup(e){
+  e.preventDefault();if(!selected)return;setBusy(true);onError('');
+  try{
+   const result=await call('/operations/components/'+selected+'/blood-group/demo-verification',ctx,'POST',{bloodGroup,evidenceReference:bloodGroupEvidence.trim(),notes:bloodGroupNotes.trim()||undefined});
+   setBloodGroup('');setBloodGroupEvidence('');setBloodGroupNotes('');
+   onNotice('Blood group '+result.bloodGroup+' recorded as DEMO — NOT CLINICAL. It is not a clinical typing result or release authorization.');
+   await reload();
+  }catch(e){onError(e.message);}finally{setBusy(false);}
+ }
  async function release(e){
   e.preventDefault();if(!selected)return;setBusy(true);onError('');
   try{
@@ -292,7 +304,7 @@ function ComponentWorkspace({ctx,onError,onNotice,onRefresh}){
  const currentTests=tests[selected]||[];
  return <div className="component-workspace">
   <section className="panel">
-   <div className="panel-heading"><div><h3>Component processing queue</h3><p className="muted">Only collected units with completed, reviewed REAL laboratory tests can be processed. Demo-mode Super User reviews are explicitly marked DEMO. Newly created components remain quarantined.</p></div><button className="secondary-button" onClick={reload} disabled={busy}>Refresh</button></div>
+   <div className="panel-heading"><div><h3>Component processing queue</h3><p className="muted">Completed and reviewed laboratory results are required. In Demo Super User mode, simulated results may enter this demo-only workflow and are always marked DEMO — NOT CLINICAL. Newly created components remain quarantined.</p></div><button className="secondary-button" onClick={reload} disabled={busy}>Refresh</button></div>
    <div className="metric-grid">
     <div className="metric-card"><span>Components</span><strong>{components.length}</strong><small>In this branch</small></div>
     <div className="metric-card"><span>Quarantined</span><strong>{components.filter(x=>x.status==='QUARANTINED').length}</strong><small>Awaiting component release</small></div>
@@ -312,10 +324,19 @@ function ComponentWorkspace({ctx,onError,onNotice,onRefresh}){
   </section>
   <section className="panel">
    <div className="panel-heading"><div><h3>Components</h3><p className="muted">Select a component to inspect test results and permitted actions.</p></div><span className="count-pill">{components.length} records</span></div>
-   {components.length===0?<div className="empty-state">No components have been processed for this branch.</div>:<div className="table-wrap"><table><thead><tr><th>Component</th><th>Type</th><th>Blood group</th><th>Status</th><th>Expiry</th><th>Demo status</th><th>Release authorization</th><th>Details</th></tr></thead><tbody>{components.map(c=><tr key={c.publicId}><td><b>{c.componentCode}</b></td><td>{c.componentTypeCode}</td><td>{c.bloodGroup||'Not verified'}</td><td>{c.status}</td><td>{c.expiresAt?new Date(c.expiresAt).toLocaleString():'—'}</td><td>{c.isDemo?<b>DEMO — NOT CLINICAL</b>:'Clinical workflow'}</td><td>{c.releasedBy?<><b>{c.releasedBy}</b><p className="muted">{c.releaseMode==='DEMO'?'DEMO — NOT CLINICAL':'Authorized release'}</p></>:'—'}</td><td><button className="secondary-button" type="button" onClick={()=>setSelected(c.publicId)}>{selected===c.publicId?'Selected':'View workflow'}</button></td></tr>)}</tbody></table></div>}
+   {components.length===0?<div className="empty-state">No components have been processed for this branch.</div>:<div className="table-wrap"><table><thead><tr><th>Component</th><th>Type</th><th>Blood group</th><th>Blood-group record</th><th>Status</th><th>Expiry</th><th>Demo status</th><th>Release authorization</th><th>Details</th></tr></thead><tbody>{components.map(c=><tr key={c.publicId}><td><b>{c.componentCode}</b></td><td>{c.componentTypeCode}</td><td>{c.bloodGroup||'Not recorded'}</td><td>{c.bloodGroupVerificationMode==='DEMO'?<><b>DEMO — NOT CLINICAL</b><p className="muted">{c.bloodGroupVerifiedBy||'Demo Super User'} · {c.bloodGroupEvidenceReference}</p></>:c.bloodGroup?'Existing recorded group — source review required':'Awaiting entry'}</td><td>{c.status}</td><td>{c.expiresAt?new Date(c.expiresAt).toLocaleString():'—'}</td><td>{c.isDemo?<b>DEMO — NOT CLINICAL</b>:'Clinical workflow'}</td><td>{c.releasedBy?<><b>{c.releasedBy}</b><p className="muted">{c.releaseMode==='DEMO'?'DEMO — NOT CLINICAL':'Authorized release'}</p></>:'—'}</td><td><button className="secondary-button" type="button" onClick={()=>setSelected(c.publicId)}>{selected===c.publicId?'Selected':'View workflow'}</button></td></tr>)}</tbody></table></div>}
   </section>
   {current&&<section className="panel">
-   <div className="panel-heading"><div><p className="eyebrow">COMPONENT WORKFLOW</p><h3>{current.componentCode}</h3><p className="muted">{current.componentTypeCode} · {current.bloodGroup||'Blood group not verified'} · {current.status}</p></div></div>
+   <div className="panel-heading"><div><p className="eyebrow">COMPONENT WORKFLOW</p><h3>{current.componentCode}</h3><p className="muted">{current.componentTypeCode} · {current.bloodGroup?(current.bloodGroupVerificationMode==='DEMO'?current.bloodGroup+' (DEMO — NOT CLINICAL)':current.bloodGroup):'Blood group not recorded'} · {current.status}</p></div></div>
+   {ctx.demoSuperUserMode&&current.status==='QUARANTINED'&&!current.bloodGroup&&current.bloodGroupVerificationMode!=='DEMO'&&canProcess&&<form className="profile-grid" onSubmit={verifyBloodGroup}>
+    <h4 style={{gridColumn:'1/-1'}}>Demo blood-group entry (ABO/Rh)</h4>
+    <p className="muted" style={{gridColumn:'1/-1'}}>For workflow demonstration only. Select the simulated result from the demo scenario and enter its reference. This does not verify a real donor or patient blood group and cannot support clinical issue.</p>
+    <label className="field"><span>Simulated ABO/Rh result</span><select required value={bloodGroup} onChange={e=>setBloodGroup(e.target.value)}><option value="">Select simulated blood group</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+    <label className="field"><span>Demo result / evidence reference</span><input required minLength="3" maxLength="120" value={bloodGroupEvidence} onChange={e=>setBloodGroupEvidence(e.target.value)} placeholder="e.g. DEMO-ABO-RH-001"/></label>
+    <label className="field"><span>Notes (optional)</span><input maxLength="500" value={bloodGroupNotes} onChange={e=>setBloodGroupNotes(e.target.value)} placeholder="Demo scenario notes"/></label>
+    <div className="form-actions"><button className="primary-button" disabled={busy||!bloodGroup||bloodGroupEvidence.trim().length<3}>Record demo blood group</button></div>
+   </form>}
+   {current.bloodGroupVerificationMode==='DEMO'&&<div className="notice-card"><b>DEMO BLOOD-GROUP ENTRY — NOT CLINICAL</b><p>Recorded as {current.bloodGroup} by {current.bloodGroupVerifiedBy||'Demo Super User'} using reference {current.bloodGroupEvidenceReference||'—'}. This is simulated workflow data, not a laboratory-confirmed blood group.</p></div>}
    <h4>Component-level test results</h4>
    {currentTests.length===0?<p className="muted">No component tests recorded.</p>:<div className="table-wrap"><table><thead><tr><th>Test</th><th>Result</th><th>Protocol</th><th>Review</th><th>Action</th></tr></thead><tbody>{currentTests.map(t=><tr key={t.publicId}><td>{t.testCode}</td><td>{t.resultCode}</td><td>{t.protocolVersion}</td><td>{t.reviewedBy?<><b>{t.reviewDecision==='ACCEPT'?'ACCEPTED':'REJECTED'}</b><p className="muted">{t.reviewedByName||'Authorized reviewer'}</p>{t.reviewMode==='DEMO'&&<b>DEMO SUPER USER REVIEW — NOT CLINICAL</b>}</>:'AWAITING REVIEW'}</td><td>{!t.reviewedBy&&canReview?<div className="form-actions"><button type="button" className="primary-button" disabled={busy} onClick={()=>reviewTest(t.publicId,true)}>Accept</button><button type="button" className="secondary-button" disabled={busy} onClick={()=>reviewTest(t.publicId,false)}>Reject</button></div>:t.reviewedBy?'Reviewed':'—'}</td></tr>)}</tbody></table></div>}
    {canRecord&&current.status==='QUARANTINED'&&<form className="profile-grid" onSubmit={recordTest}>
