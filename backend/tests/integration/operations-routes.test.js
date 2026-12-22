@@ -30,4 +30,12 @@ describe('operations route authentication boundary',()=>{
   const response=await request(app).post('/api/v1/operations/issues/00000000-0000-4000-8000-000000000001/demo-authorize');
   expect(response.status).toBe(401);
  });
+ test('hospital delivery queue requires an authenticated hospital member',async()=>{
+  const response=await request(app).get('/api/v1/operations/deliveries/hospital');
+  expect(response.status).toBe(401);
+ });
+ test('delivery confirmation requires an authenticated hospital receiver',async()=>{
+  const response=await request(app).post('/api/v1/operations/dispatches/00000000-0000-4000-8000-000000000001/delivery').send({receivedByName:'Test Receiver',conditionCode:'RECEIVED_IN_GOOD_CONDITION'});
+  expect(response.status).toBe(401);
+ });
 });
