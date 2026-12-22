@@ -1,3 +1,3 @@
 'use client';
-import Home from '../page';
+import Home from '../donor-dashboard';
 export default Home;
