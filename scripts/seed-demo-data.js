@@ -39,7 +39,7 @@ async function main(){
   await c.query('SET @demo_password_hash = ?', [hash]);
   await c.query(sql);
   await seedAppointmentSlots(c);
-  console.log('Demo seed applied. 15 accounts, demo blood bank, branch, hospital, department, donor and 21 future appointment slots are ready.');
+  console.log('Demo seed applied. 17 accounts (including blood-bank and hospital super users), demo blood bank, branch, hospital, department, donor and 21 future appointment slots are ready.');
   console.log('Demo password: '+(env.DEMO_TEST_PASSWORD?'[configured in environment]':pass));
  }finally{await c.end();}
 }
