@@ -18,13 +18,13 @@ export default function WorkspacePortal({type}){
  useEffect(()=>{if(!loading&&token&&user&&!hasWorkspaceAccess){const fallback=user.platformRoles?.length?'/owner':orgs.some(o=>o.organizationType==='BLOOD_BANK')?'/blood_bank':orgs.some(o=>o.organizationType==='HOSPITAL')?'/hospital':'/donor';router.replace(fallback);}},[loading,token,user,hasWorkspaceAccess,router]);
  const selected=eligible.find(o=>o.publicId===org)||eligible[0];const branchList=branches.filter(b=>!selected||(b.organizationPublicId===selected.publicId&&(selected.organizationWide||!selected.branches?.length||selected.branches.some(x=>x.publicId===b.branchPublicId))));const selectedBranch=branchList.find(b=>b.branchPublicId===branch)||branchList[0];
  const ctx={token,org:selected?.publicId,branch:selectedBranch?.branchPublicId,permissions:selected?.permissions||[],demoSuperUserMode:!!user?.demoSuperUserMode&&selected?.roles?.includes('BLOOD_BANK_SUPER_USER')};
- const tabs=type==='blood-bank'?[['appointments','Appointments'],['requests','Blood requests'],['inventory','Inventory'],['laboratory','Laboratory'],['components','Components'],['issues','Issues & dispatch']]:type==='hospital'?[['overview','Overview'],['requests','Blood requests'],['departments','Departments'],['users','Users'],['integrations','ERP / HIS']]:[['organizations','Organizations']];
+ const tabs=type==='blood-bank'?[['appointments','Appointments'],['requests','Blood requests'],['inventory','Inventory'],['laboratory','Laboratory'],['components','Components'],['issues','Issues & dispatch']]:type==='hospital'?[['overview','Overview'],['requests','Blood requests'],['deliveries','Deliveries'],['departments','Departments'],['users','Users'],['integrations','ERP / HIS']]:[['organizations','Organizations']];
  const load=useCallback(async()=>{
   if(!token)return;setBusy(true);setError('');
   try{
    let path='';
    if(type==='platform')path='/organizations/platform/directory?'+new URLSearchParams({search,status});
-   else if(type==='hospital'){if(!ctx.org){setRows([]);return;}path=tab==='departments'?'/organizations/'+ctx.org+'/departments':tab==='users'?'/organizations/'+ctx.org+'/memberships':'/operations/requests/hospital';}
+   else if(type==='hospital'){if(!ctx.org){setRows([]);return;}path=tab==='departments'?'/organizations/'+ctx.org+'/departments':tab==='users'?'/organizations/'+ctx.org+'/memberships':tab==='deliveries'?'/operations/deliveries/hospital':'/operations/requests/hospital';}
    else {if(!ctx.org||!ctx.branch){setRows([]);return;}path=({appointments:'/appointments',requests:'/operations/requests/queue',inventory:'/operations/inventory',laboratory:'/operations/laboratory/samples',components:'/operations/components',issues:'/operations/issues'})[tab]||'/appointments';}
    const data=await call(path,ctx);setRows(Array.isArray(data)?data:[]);
   }catch(e){setError(e.message);setRows([]);}finally{setBusy(false);}
@@ -52,6 +52,7 @@ export default function WorkspacePortal({type}){
  {type==='hospital'&&<><div className="welcome-card"><div><p className="eyebrow">HOSPITAL SERVICES</p><h2>{selected?.name||'Your hospital'}</h2><p>Manage hospital requests and delivery tracking.</p></div><div className="welcome-symbol">✚</div></div>{tab==='overview'&&<div className="metric-grid"><div className="metric-card"><span>Requests</span><strong>{rows.length}</strong><small>Hospital requests</small></div><div className="metric-card"><span>Roles</span><strong>{selected?.roles?.join(', ')||'—'}</strong><small>Authorized roles</small></div><div className="metric-card"><span>Workspace</span><strong>Hospital</strong><small>Organization scoped</small></div></div>}
  {tab==='overview'&&<div className="panel"><h2>Recent requests</h2><DataTable rows={rows} cols={[{k:'requestNumber',t:'Request'},{k:'urgency',t:'Urgency'},{k:'status',t:'Status'},{k:'fulfillingBloodBank',t:'Blood bank'},{k:'requestedAt',t:'Submitted',render:r=>new Date(r.requestedAt).toLocaleString()}]}/></div>}
  {tab==='requests'&&<HospitalRequest ctx={ctx} branches={branches} done={async msg=>{setNotice(msg);await load();}} fail={setError}/>}
+ {tab==='deliveries'&&<HospitalDeliveries ctx={ctx} rows={rows} busy={busy} onRefresh={load} onError={setError} onNotice={setNotice}/>}
  {tab==='departments'&&<div className="panel"><h2>Departments</h2><p className="muted">Department list is available to users with department-management permission.</p><DataTable rows={rows} cols={[{k:'name',t:'Department'},{k:'departmentCode',t:'Code'},{k:'status',t:'Status'}]}/></div>}
  {tab==='users'&&<><div className="metric-grid"><div className="metric-card"><span>Total memberships</span><strong>{rows.length}</strong><small>All membership states</small></div><div className="metric-card"><span>Active members</span><strong>{rows.filter(x=>x.status==='ACTIVE').length}</strong><small>Currently active</small></div><div className="metric-card"><span>Invited / pending</span><strong>{rows.filter(x=>x.status==='INVITED').length}</strong><small>Awaiting activation</small></div><div className="metric-card"><span>Suspended / ended</span><strong>{rows.filter(x=>x.status==='SUSPENDED'||x.status==='ENDED').length}</strong><small>Not currently active</small></div></div><div className="panel"><div className="panel-heading"><h2>Hospital users</h2><button className="secondary-button" onClick={load} disabled={busy}>Refresh</button></div><DataTable rows={rows} cols={[{k:'fullName',t:'Name'},{k:'email',t:'Email'},{k:'accountStatus',t:'Account'},{k:'status',t:'Membership'},{k:'roles',t:'Hospital roles'}]}/></div></>}
  {tab==='integrations'&&<div className="panel"><h2>ERP / HIS integration</h2><p className="muted">Your authorized integration administrators can manage API clients and rotate credentials. Secrets are only shown at creation or rotation.</p><a href="http://localhost:4000/api-docs" target="_blank" rel="noreferrer">Open API documentation →</a></div>}</>}
@@ -456,6 +457,36 @@ function ComponentWorkspace({ctx,onError,onNotice,onRefresh}){
   </section>}
   {!canProcess&&!canRecord&&!canReview&&!canRelease&&<p className="muted">Your assigned role does not include component processing, testing, review or release permissions.</p>}
   <div className="notice-card"><b>Clinical and inventory safeguards</b><p>BloodLink does not determine component suitability. Use approved local SOPs and authorized clinical decisions. A released component must still be placed in an active storage location before it can be reserved for a request.</p></div>
+ </div>;
+}
+
+
+function HospitalDeliveries({ctx,rows,busy,onRefresh,onError,onNotice}) {
+ const [saving,setSaving]=useState(false),[receiver,setReceiver]=useState({}),[condition,setCondition]=useState({}),[notes,setNotes]=useState({});
+ const canConfirm=ctx.permissions.includes('delivery.confirm');
+ async function confirm(id) {
+  const name=(receiver[id]||'').trim();
+  if(!name){onError('Enter the receiving staff member name before confirming delivery.');return;}
+  setSaving(true);onError('');
+  try {
+   const result=await call('/operations/dispatches/'+id+'/delivery',ctx,'POST',{receivedByName:name,conditionCode:condition[id]||'RECEIVED_IN_GOOD_CONDITION',notes:(notes[id]||'').trim()||undefined});
+   onNotice('Delivery receipt recorded: '+result.status+'. '+(result.authorizationMode==='DEMO'?'DEMO — NOT CLINICAL.':''));
+   await onRefresh();
+  } catch(e){onError(e.message);} finally{setSaving(false);}
+ }
+ return <div className="stack">
+  <div className="notice-card"><b>Hospital receiving and delivery confirmation</b><p>Only the receiving hospital can confirm receipt. Confirmation records the receiving person, condition and timestamp. A DEMO dispatch remains DEMO — NOT CLINICAL and must never be used for patient care.</p></div>
+  {!canConfirm&&<p className="muted">Your hospital membership does not have delivery confirmation permission. Ask the hospital administrator to grant the receiving role.</p>}
+  {rows.length===0?<div className="empty-state">No dispatches are available for this hospital.</div>:rows.map(d=><article className="panel" key={d.publicId}>
+   <div className="panel-heading"><div><b>{d.dispatchNumber}</b><p className="muted">{d.requestNumber} · {d.status}</p></div><span className="count-pill">{d.authorizationMode==='DEMO'?'DEMO — NOT CLINICAL':d.authorizationMode||'—'}</span></div>
+   <p className="muted">Fulfilling blood bank: {d.fulfillingBloodBank||'—'} · Carrier reference: {d.carrierReference||'—'}</p>
+   {d.status==='DELIVERED'?<div><b>Received by:</b> {d.receivedByName||'—'} · {d.receivedAt?new Date(d.receivedAt).toLocaleString():'—'}<p className="muted">Condition: {d.conditionCode||'—'}{d.deliveryNotes?' · '+d.deliveryNotes:''}</p></div>:['DISPATCHED','IN_TRANSIT'].includes(d.status)&&canConfirm?<div className="profile-grid">
+    <label className="field"><span>Received by (hospital staff)</span><input value={receiver[d.publicId]||''} maxLength="160" onChange={e=>setReceiver(v=>({...v,[d.publicId]:e.target.value}))} placeholder="Full name of receiving staff"/></label>
+    <label className="field"><span>Delivery condition</span><select value={condition[d.publicId]||'RECEIVED_IN_GOOD_CONDITION'} onChange={e=>setCondition(v=>({...v,[d.publicId]:e.target.value}))}><option value="RECEIVED_IN_GOOD_CONDITION">Received in good condition</option><option value="DAMAGED">Damaged</option><option value="PARTIAL">Partial delivery</option></select></label>
+    <label className="field" style={{gridColumn:'1/-1'}}><span>Receiving notes (optional)</span><input value={notes[d.publicId]||''} maxLength="1000" onChange={e=>setNotes(v=>({...v,[d.publicId]:e.target.value}))} placeholder="Delivery reference or observations"/></label>
+    <div className="form-actions"><button className="primary-button" disabled={saving||busy||!(receiver[d.publicId]||'').trim()} onClick={()=>confirm(d.publicId)}>Confirm delivery received</button></div>
+   </div>:<p className="muted">{d.status==='PREPARED'?'The blood bank has prepared this dispatch but has not marked it dispatched.':'Delivery confirmation is not available in this status.'}</p>}
+  </article>)}
  </div>;
 }
 
