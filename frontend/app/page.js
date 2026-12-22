@@ -2,7 +2,7 @@ const audiences = [
   { icon: '♡', title: 'Donate blood', text: 'Create your donor profile, find a nearby participating blood bank and manage donation appointments.', href: '/donor', link: 'Open donor portal', tone: 'rose' },
   { icon: '＋', title: 'Request blood', text: 'Submit a personal blood request and follow its progress with clear status updates.', href: '/requests', link: 'Request blood', tone: 'sand' },
   { icon: '▦', title: 'Hospital network', text: 'Authorized hospital teams can coordinate requests, departments and fulfilment.', href: '/hospital', link: 'Hospital workspace', tone: 'blue' },
-  { icon: '✚', title: 'Blood bank operations', text: 'Manage donor visits, collection, testing, component workflows and dispatch.', href: '/operations', link: 'Blood bank workspace', tone: 'mint' }
+  { icon: '✚', title: 'Blood bank operations', text: 'Manage donor visits, collection, testing, component workflows and dispatch.', href: '/blood_bank', link: 'Blood bank workspace', tone: 'mint' }
 ];
 
 const steps = [
@@ -62,7 +62,7 @@ export default function PublicHome() {
       </section>
 
       <section className="site-final-cta"><div><p className="site-eyebrow">YOUR NEXT STEP STARTS HERE</p><h2>Be part of the<br/>lifesaving connection.</h2></div><div><p>Start with the journey that brings you here. You can access other authorized workspaces when your account has the right membership.</p><a className="site-cta site-cta-light" href="/donor">Get started <span>↗</span></a></div></section>
-      <footer className="site-footer"><a className="site-brand" href="/"><span className="site-brand-mark">✚</span><span>BloodLink</span></a><span>Connecting donors, hospitals and blood banks.</span><div><a href="/requests">Request blood</a><a href="/donor">Donor portal</a><a href="/operations">Organization access</a></div><small>© {new Date().getFullYear()} BloodLink. All rights reserved.</small></footer>
+      <footer className="site-footer"><a className="site-brand" href="/"><span className="site-brand-mark">✚</span><span>BloodLink</span></a><span>Connecting donors, hospitals and blood banks.</span><div><a href="/requests">Request blood</a><a href="/donor">Donor portal</a><a href="/blood_bank">Blood bank workspace</a></div><small>© {new Date().getFullYear()} BloodLink. All rights reserved.</small></footer>
     </main>
   );
 }
