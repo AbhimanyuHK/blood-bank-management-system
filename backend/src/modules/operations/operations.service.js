@@ -228,6 +228,8 @@ async function approveCatalogueEntry(orgId,actorId,testCode,input) {
     const item=rows[0]; if(!item) throw notFound('LAB_CATALOGUE_ENTRY_NOT_FOUND','Catalogue entry not found.');
     if(item.status!=='SUBMITTED') throw new HttpError(409,'LAB_CATALOGUE_NOT_SUBMITTED','Only submitted entries can be approved.');
     if(Number(item.creator)===Number(actorId)) throw new HttpError(409,'CATALOGUE_SELF_APPROVAL_NOT_ALLOWED','The catalogue author cannot approve their own entry.');
+    const [activeVersion]=await c.execute("SELECT id FROM lab_test_catalog WHERE organization_id=? AND test_code=? AND status='ACTIVE' AND id<>? LIMIT 1 FOR UPDATE",[item.organization_id,item.testCode,item.id]);
+    if(activeVersion[0]) throw new HttpError(409,'CATALOGUE_VERSION_ALREADY_ACTIVE','Retire the currently active version before approving a replacement.');
     await c.execute("UPDATE lab_test_catalog SET status='ACTIVE',approved_by_user_id=?,approved_at=UTC_TIMESTAMP(3),approval_reference=? WHERE id=?",[actorId,input.approvalReference,item.id]);
     await writeCatalogueAudit(c,item.id,item.organization_id,actorId,'APPROVED',{testCode:item.testCode,protocolVersion:item.protocolVersion},input.approvalReference);
     return {testCode,status:'ACTIVE',approved:true};
