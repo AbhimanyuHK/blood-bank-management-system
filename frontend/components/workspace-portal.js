@@ -8,7 +8,7 @@ async function call(path,ctx={},method='GET',body){
  const d=r.status===204?null:await r.json().catch(()=>null);if(!r.ok)throw new Error(d?.error?.message||'Request failed ('+r.status+')');return d?.data??d;
 }
 function SelectField({label,children}){return <label className="field"><span>{label}</span>{children}</label>}
-function DataTable({rows,cols}){return rows.length?<div className="table-wrap"><table><thead><tr>{cols.map(c=><th key={c.k}>{c.t}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={r.publicId||r.requestNumber||r.componentCode||i}>{cols.map(c=><td key={c.k}>{c.render?c.render(r):String(r[c.k]??'—')}</td>)}</tr>)}</tbody></table></div>:<div className="empty-state">No records are available for this selection.</div>}
+function DataTable({rows,cols}){return rows.length?<div className="table-wrap"><table><thead><tr>{cols.map(c=><th key={c.k}>{c.t}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={r.publicId||r.reservationPublicId||r.itemPublicId||r.requestNumber||r.componentCode||i}>{cols.map(c=><td key={c.k}>{c.render?c.render(r):String(r[c.k]??'—')}</td>)}</tr>)}</tbody></table></div>:<div className="empty-state">No records are available for this selection.</div>}
 export default function WorkspacePortal({type}){
  const {token,user,loading,signOut}=useAuth();const router=useRouter();const orgs=user?.organizations||[];
  const eligible=orgs.filter(o=>type==='hospital'?o.organizationType==='HOSPITAL':type==='blood-bank'?o.organizationType==='BLOOD_BANK':true);
