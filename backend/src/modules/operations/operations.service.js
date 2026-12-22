@@ -268,8 +268,8 @@ async function reviewTest(runPublicId,orgId,branchId,actorId,input) {
     if(run.status!=='COMPLETED') throw new HttpError(409,'TEST_RUN_NOT_REVIEWABLE','Only completed test runs can be reviewed.');
 
     const [reviewerRoles] = await c.execute(
-      "SELECT r.code FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE ura.user_id=? AND ura.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND ura.revoked_at IS NULL AND r.is_active=TRUE AND r.code IN ('BLOOD_BANK_SUPER_USER','MEDICAL_OFFICER') AND (ura.branch_id IS NULL OR ura.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?)) ORDER BY CASE r.code WHEN 'BLOOD_BANK_SUPER_USER' THEN 1 WHEN 'MEDICAL_OFFICER' THEN 2 ELSE 3 END LIMIT 1",
-      [actorId,orgId,branchId]
+      "SELECT r.code FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE ura.user_id=? AND ura.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND ura.revoked_at IS NULL AND r.is_active=TRUE AND (r.code='MEDICAL_OFFICER' OR (?=TRUE AND r.code='BLOOD_BANK_SUPER_USER')) AND (ura.branch_id IS NULL OR ura.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?)) ORDER BY CASE r.code WHEN 'BLOOD_BANK_SUPER_USER' THEN 1 WHEN 'MEDICAL_OFFICER' THEN 2 ELSE 3 END LIMIT 1",
+      [actorId,orgId,env.NODE_ENV!=='production',branchId]
     );
     const reviewerRoleCode=reviewerRoles[0]?.code;
     if(!reviewerRoleCode) throw new HttpError(403,'LAB_REVIEW_ROLE_REQUIRED','Only an authorized Medical Officer or Blood Bank Super User may review laboratory results.');
