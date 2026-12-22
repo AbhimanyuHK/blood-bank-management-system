@@ -168,6 +168,7 @@ async function moveComponent(orgId, branchId, actorId, input) {
     if(!['QUARANTINED','RELEASED','PROCESSING'].includes(component.status)) throw new HttpError(409,'COMPONENT_MOVEMENT_BLOCKED','Components in this lifecycle state cannot be moved through ordinary inventory movement.');
     const [ls] = await c.execute("SELECT id,location_type FROM inventory_locations WHERE public_id=? AND organization_id=(SELECT id FROM organizations WHERE public_id=?) AND branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) AND status='ACTIVE'",[input.locationPublicId,orgId,branchId]);
     if(!ls[0]) throw notFound('LOCATION_NOT_FOUND','Active inventory location not found.');
+    if(component.storage_location_id!==null && Number(component.storage_location_id)===Number(ls[0].id)) throw new HttpError(409,'COMPONENT_ALREADY_AT_LOCATION','This component is already assigned to the selected inventory location. Choose a different destination.');
     if(component.status==='QUARANTINED' && ls[0].location_type!=='QUARANTINE') throw new HttpError(409,'QUARANTINE_LOCATION_REQUIRED','Quarantined components may only be moved to a quarantine location.');
     if(component.status==='RELEASED' && ls[0].location_type!=='STORAGE') throw new HttpError(409,'RELEASED_STORAGE_LOCATION_REQUIRED','Released components must be placed in an active storage location.');
     const from=component.storage_location_id;
