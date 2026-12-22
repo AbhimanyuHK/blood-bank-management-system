@@ -139,6 +139,9 @@ function AppointmentActions({row,ctx,busy,onRefresh,onError,onNotice}){
 
 function LaboratoryWorkspace({ctx,onError,onNotice,onRefresh}){
  const [samples,setSamples]=useState([]),[units,setUnits]=useState([]),[catalog,setCatalog]=useState([]),[runs,setRuns]=useState({});
+ const [catalogueEntries,setCatalogueEntries]=useState([]),[catalogueOpen,setCatalogueOpen]=useState(false),[catalogueBusy,setCatalogueBusy]=useState(false);
+ const [draft,setDraft]=useState({testCode:'',name:'',description:'',isRequired:false,activeFrom:new Date().toISOString().slice(0,10),activeTo:'',protocolVersion:''});
+ const [approvalRefs,setApprovalRefs]=useState({});
  const [unitPublicId,setUnitPublicId]=useState(''),[sampleCode,setSampleCode]=useState('');
  const [selected,setSelected]=useState(''),[testCode,setTestCode]=useState(''),[runReference,setRunReference]=useState(''),[resultCode,setResultCode]=useState(''),[resultSummary,setResultSummary]=useState(''),[instrumentReference,setInstrumentReference]=useState('');
  const [reviewNotes,setReviewNotes]=useState(''),[busy,setBusy]=useState(false);
@@ -146,17 +149,45 @@ function LaboratoryWorkspace({ctx,onError,onNotice,onRefresh}){
   if(!ctx.org||!ctx.branch)return;
   setBusy(true);onError('');
   try{
-   const [a,b,c]=await Promise.all([call('/operations/laboratory/samples',ctx),call('/operations/laboratory/eligible-units',ctx),call('/operations/laboratory/test-catalog',ctx)]);
-   setSamples(Array.isArray(a)?a:[]);setUnits(Array.isArray(b)?b:[]);setCatalog(Array.isArray(c)?c:[]);
+   const [a,b,c,d]=await Promise.all([call('/operations/laboratory/samples',ctx),call('/operations/laboratory/eligible-units',ctx),call('/operations/laboratory/test-catalog',ctx),call('/operations/laboratory/catalogue',ctx)]);
+   setSamples(Array.isArray(a)?a:[]);setUnits(Array.isArray(b)?b:[]);setCatalog(Array.isArray(c)?c:[]);setCatalogueEntries(Array.isArray(d)?d:[]);
    const detail=await Promise.all((Array.isArray(a)?a:[]).map(async s=>[s.publicId,await call('/operations/laboratory/samples/'+s.publicId+'/tests',ctx)]));
    setRuns(Object.fromEntries(detail));
   }catch(e){onError(e.message);}finally{setBusy(false);}
  },[ctx.token,ctx.org,ctx.branch]);
  useEffect(()=>{reload();},[reload]);
+ async function createCatalogueDraft(e){
+  e.preventDefault();setCatalogueBusy(true);onError('');
+  try{await call('/operations/laboratory/catalogue',ctx,'POST',{...draft,activeTo:draft.activeTo||undefined});setDraft({testCode:'',name:'',description:'',isRequired:false,activeFrom:new Date().toISOString().slice(0,10),activeTo:'',protocolVersion:''});onNotice('Catalogue draft created. Submit it for independent clinical approval before it can be used for real laboratory work.');await reload();}
+  catch(e){onError(e.message);}finally{setCatalogueBusy(false);}
+ }
+ async function catalogueAction(testCode,action,body){
+  setCatalogueBusy(true);onError('');
+  try{await call('/operations/laboratory/catalogue/'+encodeURIComponent(testCode)+'/'+action,ctx,'POST',body||{});onNotice(action==='submit'?'Catalogue entry submitted for independent approval.':action==='approve'?'Catalogue entry approved and activated.':'Catalogue entry retired.');await reload();}
+  catch(e){onError(e.message);}finally{setCatalogueBusy(false);}
+ }
  async function createSample(e){e.preventDefault();setBusy(true);onError('');try{await call('/operations/laboratory/samples',ctx,'POST',{unitPublicId,sampleCode});setUnitPublicId('');setSampleCode('');onNotice('Laboratory sample registered.');await reload();await onRefresh();}catch(e){onError(e.message);}finally{setBusy(false);}}
  async function recordTest(e){e.preventDefault();setBusy(true);onError('');try{await call('/operations/laboratory/samples/'+selected+'/tests',ctx,'POST',{testCode,runReference,resultCode,resultSummary:resultSummary||undefined,instrumentReference:instrumentReference||undefined});setRunReference('');setResultCode('');setResultSummary('');setInstrumentReference('');onNotice('Test result recorded and submitted for independent review.');await reload();}catch(e){onError(e.message);}finally{setBusy(false);}}
  async function review(run,accepted){setBusy(true);onError('');try{await call('/operations/laboratory/test-runs/'+run+'/review',ctx,'POST',{accepted,notes:reviewNotes||undefined});setReviewNotes('');onNotice(accepted?'Laboratory result accepted.':'Laboratory result rejected.');await reload();}catch(e){onError(e.message);}finally{setBusy(false);}}
  return <div className="laboratory-workspace">
+  <section className="panel">
+   <div className="panel-heading"><div><h3>Laboratory test catalogue</h3><p className="muted">Manage this blood bank's real test definitions. New entries remain drafts until an independent authorized medical officer approves them.</p></div><button type="button" className="secondary-button" onClick={()=>setCatalogueOpen(v=>!v)}>{catalogueOpen?'Close':'Add catalogue draft'}</button></div>
+   <div className="table-wrap"><table><thead><tr><th>Test</th><th>Protocol</th><th>Type</th><th>Status</th><th>Approval</th><th>Action</th></tr></thead><tbody>
+    {catalogueEntries.length===0?<tr><td colSpan="6">No real catalogue entries yet. Add a draft using your laboratory's approved documentation.</td></tr>:catalogueEntries.map(x=><tr key={x.testCode}><td><b>{x.testCode}</b><br/>{x.name}</td><td>{x.protocolVersion}</td><td>{x.catalogueKind}</td><td>{x.status}</td><td>{x.approvedBy||'—'}<br/>{x.approvalReference||''}</td><td>{x.status==='DRAFT'?<button type="button" className="secondary-button" disabled={catalogueBusy} onClick={()=>catalogueAction(x.testCode,'submit')}>Submit</button>:x.status==='SUBMITTED'?<><input aria-label={'Approval reference for '+x.testCode} placeholder="Clinical approval reference" value={approvalRefs[x.testCode]||''} onChange={e=>setApprovalRefs(v=>({...v,[x.testCode]:e.target.value}))}/><button type="button" className="secondary-button" disabled={catalogueBusy||!(approvalRefs[x.testCode]||'').trim()} onClick={()=>catalogueAction(x.testCode,'approve',{approvalReference:approvalRefs[x.testCode]})}>Approve</button></>:x.status==='ACTIVE'?<button type="button" className="secondary-button" disabled={catalogueBusy} onClick={()=>catalogueAction(x.testCode,'retire')}>Retire</button>:<span>—</span>}</td></tr>)}
+   </tbody></table></div>
+   {catalogueOpen&&<form className="profile-grid" onSubmit={createCatalogueDraft}>
+    <p className="muted" style={{gridColumn:'1/-1'}}>Enter the exact test code, name, protocol version and effective dates from your laboratory's approved SOP. Do not invent clinical test definitions or result interpretations.</p>
+    <label className="field"><span>Test code</span><input required maxLength="50" value={draft.testCode} onChange={e=>setDraft(v=>({...v,testCode:e.target.value.toUpperCase()}))} placeholder="Your approved local code"/></label>
+    <label className="field"><span>Test name</span><input required maxLength="120" value={draft.name} onChange={e=>setDraft(v=>({...v,name:e.target.value}))}/></label>
+    <label className="field"><span>Protocol version</span><input required maxLength="40" value={draft.protocolVersion} onChange={e=>setDraft(v=>({...v,protocolVersion:e.target.value}))} placeholder="Version from approved SOP"/></label>
+    <label className="field"><span>Effective from</span><input type="date" required value={draft.activeFrom} onChange={e=>setDraft(v=>({...v,activeFrom:e.target.value}))}/></label>
+    <label className="field"><span>Effective to (optional)</span><input type="date" value={draft.activeTo} onChange={e=>setDraft(v=>({...v,activeTo:e.target.value}))}/></label>
+    <label className="field"><span>Description / scope</span><textarea maxLength="1000" value={draft.description} onChange={e=>setDraft(v=>({...v,description:e.target.value}))}/></label>
+    <label className="field"><span><input type="checkbox" checked={draft.isRequired} onChange={e=>setDraft(v=>({...v,isRequired:e.target.checked}))}/> Required by local approved policy</span></label>
+    <div className="form-actions"><button className="primary-button" disabled={catalogueBusy}>{catalogueBusy?'Saving…':'Save draft'}</button></div>
+   </form>}
+   <p className="muted">Approval is a separate permission. The author cannot approve their own catalogue entry. Simulated entries, when enabled in development, are labelled separately and are never available in production.</p>
+  </section>
   <section className="panel"><div className="panel-heading"><div><h3>Register collected unit</h3><p className="muted">Only quarantined units awaiting testing at this branch are selectable.</p></div><span className="count-pill">{units.length} awaiting</span></div>
    <form className="profile-grid" onSubmit={createSample}>
     <label className="field"><span>Collected blood unit</span><select required value={unitPublicId} onChange={e=>setUnitPublicId(e.target.value)}><option value="">Select a collected unit</option>{units.map(u=><option key={u.publicId} value={u.publicId}>{u.unitCode} · {u.donorName||'Donor'} · {u.status}</option>)}</select></label>
