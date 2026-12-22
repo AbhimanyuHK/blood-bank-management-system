@@ -149,7 +149,8 @@ function LaboratoryWorkspace({ctx,onError,onNotice,onRefresh}){
   if(!ctx.org||!ctx.branch)return;
   setBusy(true);onError('');
   try{
-   const [a,b,c,d]=await Promise.all([call('/operations/laboratory/samples',ctx),call('/operations/laboratory/eligible-units',ctx),call('/operations/laboratory/test-catalog',ctx),ctx.permissions.includes('laboratory.catalog.manage')?call('/operations/laboratory/catalogue',ctx):Promise.resolve([])]);
+   const canOperate=ctx.permissions.includes('laboratory.sample.manage');
+   const [a,b,c,d]=await Promise.all([canOperate?call('/operations/laboratory/samples',ctx):Promise.resolve([]),canOperate?call('/operations/laboratory/eligible-units',ctx):Promise.resolve([]),canOperate?call('/operations/laboratory/test-catalog',ctx):Promise.resolve([]),ctx.permissions.includes('laboratory.catalog.manage')?call('/operations/laboratory/catalogue',ctx):Promise.resolve([])]);
    setSamples(Array.isArray(a)?a:[]);setUnits(Array.isArray(b)?b:[]);setCatalog(Array.isArray(c)?c:[]);setCatalogueEntries(Array.isArray(d)?d:[]);
    const detail=await Promise.all((Array.isArray(a)?a:[]).map(async s=>[s.publicId,await call('/operations/laboratory/samples/'+s.publicId+'/tests',ctx)]));
    setRuns(Object.fromEntries(detail));
