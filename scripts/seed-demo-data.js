@@ -34,8 +34,8 @@ async function main(){
  const hash=await bcrypt.hash(pass,12), sql=await fs.readFile(path.join(__dirname,'..','database','seed','demo_data.sql'),'utf8');
  const c=await mysql.createConnection(db);
  try{
-  const [v]=await c.execute("SELECT COUNT(*) n FROM schema_migrations WHERE version='V015' AND success=TRUE");
-  if(Number(v[0].n)!==1) throw new Error('Apply schema migrations V001 through V015 before seeding.');
+  const [v]=await c.execute("SELECT COUNT(*) n FROM schema_migrations WHERE version='V016' AND success=TRUE");
+  if(Number(v[0].n)!==1) throw new Error('Apply schema migrations V001 through V016 before seeding.');
   await c.query('SET @demo_password_hash = ?', [hash]);
   await c.query(sql);
   await seedAppointmentSlots(c);
