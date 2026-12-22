@@ -45,7 +45,7 @@ export default function WorkspacePortal({type}){
  {tab==='appointments'&&<AppointmentSlotCreator ctx={ctx} busy={busy} onError={setError} onNotice={setNotice} onCreated={load}/>}
  {tab==='appointments'?<DataTable rows={rows} cols={[{k:'donorName',t:'Donor'},{k:'appointmentStartAt',t:'Appointment',render:r=>new Date(r.appointmentStartAt).toLocaleString()},{k:'status',t:'Status'},{k:'action',t:'Action',render:r=><AppointmentActions row={r} ctx={ctx} busy={busy} onRefresh={load} onError={setError} onNotice={setNotice}/>}]}/>
  :tab==='requests'?<DataTable rows={rows} cols={[{k:'requestNumber',t:'Request'},{k:'channel',t:'Channel'},{k:'urgency',t:'Urgency'},{k:'status',t:'Status'},{k:'itemCount',t:'Items'}]}/>
- :tab==='inventory'?<DataTable rows={rows} cols={[{k:'componentCode',t:'Component'},{k:'componentTypeCode',t:'Type'},{k:'bloodGroup',t:'Blood group'},{k:'status',t:'Status'},{k:'expiresAt',t:'Expiry'}]}/>
+ :tab==='inventory'?<InventoryWorkspace ctx={ctx} rows={rows} busy={busy} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :tab==='laboratory'?<LaboratoryWorkspace ctx={ctx} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :tab==='components'?<ComponentWorkspace ctx={ctx} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :<DataTable rows={rows} cols={[{k:'issueCode',t:'Issue'},{k:'status',t:'Status'},{k:'createdAt',t:'Created'}]}/>}</div></>}
@@ -58,6 +58,38 @@ export default function WorkspacePortal({type}){
  {type==='platform'&&<><div className="welcome-card"><div><p className="eyebrow">PLATFORM GOVERNANCE</p><h2>Organization network</h2><p>Manage participating organizations without automatic access to clinical records.</p></div><div className="welcome-symbol">✚</div></div><div className="panel"><div className="profile-grid"><SelectField label="Search organizations"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Organization name or city"/></SelectField><SelectField label="Status"><select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{['PENDING_APPROVAL','ACTIVE','SUSPENDED','CLOSED'].map(s=><option key={s}>{s}</option>)}</select></SelectField></div><button className="primary-button" onClick={load}>Search</button></div><div className="panel"><div className="panel-heading"><h2>Organizations</h2><span className="count-pill">{rows.length}</span></div><DataTable rows={rows} cols={[{k:'displayName',t:'Organization'},{k:'organizationType',t:'Type'},{k:'city',t:'City'},{k:'status',t:'Status'},{k:'activeMembers',t:'Members'},{k:'branchCount',t:'Branches'}]}/></div></>}
  <div className="notice-card"><b>Clinical safeguards</b><p>Eligibility, test interpretation, compatibility and component release must follow approved professional policies. BloodLink records authorized decisions; it does not make clinical decisions.</p></div></div><footer className="footer">BloodLink · Role-based access · Traceable workflows</footer></section></main>;
 }
+
+function InventoryWorkspace({ctx,rows,busy,onError,onNotice,onRefresh}){
+ const [locations,setLocations]=useState([]),[selectedLocation,setSelectedLocation]=useState(''),[selectedComponent,setSelectedComponent]=useState(''),[reason,setReason]=useState('');
+ const [code,setCode]=useState(''),[name,setName]=useState(''),[type,setType]=useState('STORAGE'),[saving,setSaving]=useState(false);
+ const canManage=ctx.permissions.includes('inventory.location.manage');
+ const reload=useCallback(async()=>{try{const data=await call('/operations/inventory/locations',ctx);setLocations(Array.isArray(data)?data:[]);}catch(e){onError(e.message);}},[ctx.token,ctx.org,ctx.branch,ctx.permissions.join('|')]);
+ useEffect(()=>{reload();},[reload]);
+ async function createLocation(e){e.preventDefault();setSaving(true);onError('');try{await call('/operations/inventory/locations',ctx,'POST',{code:code.trim(),name:name.trim(),type});setCode('');setName('');onNotice('Inventory location created.');await reload();}catch(e){onError(e.message);}finally{setSaving(false);}}
+ async function move(e){e.preventDefault();setSaving(true);onError('');try{await call('/operations/inventory/movements',ctx,'POST',{componentPublicId:selectedComponent,locationPublicId:selectedLocation,reason:reason.trim()||undefined});setReason('');onNotice('Component location updated and inventory movement audited.');await onRefresh();await reload();}catch(e){onError(e.message);}finally{setSaving(false);}}
+ return <div className="stack">
+  <div className="notice-card"><b>Inventory traceability</b><p>Only RELEASED components can be placed in STORAGE locations. QUARANTINED components can only be moved to QUARANTINE locations. Demo-derived components remain labelled DEMO — NOT CLINICAL and are not clinically eligible.</p></div>
+  {canManage&&<form className="profile-grid" onSubmit={createLocation}>
+   <h3 style={{gridColumn:'1/-1'}}>Create branch storage location</h3>
+   <label className="field"><span>Location code</span><input required maxLength="40" value={code} onChange={e=>setCode(e.target.value)} placeholder="e.g. DEMO-COLD-01"/></label>
+   <label className="field"><span>Location name</span><input required maxLength="120" value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Demo cold storage"/></label>
+   <label className="field"><span>Location type</span><select value={type} onChange={e=>setType(e.target.value)}>{['STORAGE','QUARANTINE','PROCESSING','DISPATCH','OTHER'].map(x=><option key={x}>{x}</option>)}</select></label>
+   <div className="form-actions"><button className="primary-button" disabled={saving||!code.trim()||!name.trim()}>Create location</button></div>
+  </form>}
+  <h3>Branch locations</h3>
+  <DataTable rows={locations} cols={[{k:'code',t:'Code'},{k:'name',t:'Location'},{k:'type',t:'Type'},{k:'status',t:'Status'}]}/>
+  {canManage&&<form className="profile-grid" onSubmit={move}>
+   <h3 style={{gridColumn:'1/-1'}}>Move component to location</h3>
+   <label className="field"><span>Component</span><select required value={selectedComponent} onChange={e=>setSelectedComponent(e.target.value)}><option value="">Select component</option>{rows.filter(x=>['RELEASED','QUARANTINED','PROCESSING'].includes(x.status)).map(x=><option key={x.publicId} value={x.publicId}>{x.componentCode} · {x.componentTypeCode} · {x.status}{x.isDemo||x.releaseMode==='DEMO'||x.bloodGroupVerificationMode==='DEMO'?' · DEMO — NOT CLINICAL':''}</option>)}</select></label>
+   <label className="field"><span>Destination location</span><select required value={selectedLocation} onChange={e=>setSelectedLocation(e.target.value)}><option value="">Select location</option>{locations.filter(x=>x.status==='ACTIVE').map(x=><option key={x.publicId} value={x.publicId}>{x.code} · {x.name} ({x.type})</option>)}</select></label>
+   <label className="field"><span>Movement reason (optional)</span><input maxLength="500" value={reason} onChange={e=>setReason(e.target.value)} placeholder="Demo stock placement"/></label>
+   <div className="form-actions"><button className="primary-button" disabled={saving||!selectedComponent||!selectedLocation}>Record movement</button></div>
+  </form>}
+  <div className="panel-heading"><h3>Component stock</h3><button className="secondary-button" onClick={()=>{onRefresh();reload();}} disabled={busy||saving}>Refresh</button></div>
+  <DataTable rows={rows} cols={[{k:'componentCode',t:'Component'},{k:'componentTypeCode',t:'Type'},{k:'bloodGroup',t:'Blood group'},{k:'status',t:'Status'},{k:'locationName',t:'Storage location'},{k:'expiresAt',t:'Expiry',render:r=>r.expiresAt?new Date(r.expiresAt).toLocaleString():'—'},{k:'demo',t:'Demo status',render:r=>r.isDemo||r.releaseMode==='DEMO'||r.bloodGroupVerificationMode==='DEMO'?'DEMO — NOT CLINICAL':'—'}]}/>
+ </div>;
+}
+
 function AppointmentSlotCreator({ctx,busy,onError,onNotice,onCreated}){
  const [open,setOpen]=useState(false);
  const [startsAt,setStartsAt]=useState('');
