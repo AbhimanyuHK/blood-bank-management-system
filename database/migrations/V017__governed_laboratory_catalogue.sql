@@ -61,5 +61,10 @@ INSERT IGNORE INTO role_permissions (role_id,permission_id)
 SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code='laboratory.catalog.approve'
 WHERE r.code IN ('MEDICAL_OFFICER');
 
+-- Clinical approvers can see the submitted catalogue queue as well as approve it.
+INSERT IGNORE INTO role_permissions (role_id,permission_id)
+SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code='laboratory.catalog.manage'
+WHERE r.code='MEDICAL_OFFICER';
+
 INSERT INTO schema_migrations (version,description,checksum,execution_time_ms)
 VALUES ('V017','Governed organization-scoped laboratory test catalogue',NULL,0);
