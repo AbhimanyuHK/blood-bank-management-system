@@ -64,6 +64,8 @@ Migrations V001 and V010 seed the built-in role catalogue and permission codes i
 | donor.assessment.approve | Approve assessment where policy requires |
 | donation.collection.record | Record collection |
 | laboratory.sample.manage | Manage sample workflow |
+| laboratory.catalog.manage | Create, edit and submit organization-scoped laboratory catalogue drafts |
+| laboratory.catalog.approve | Independently approve or retire real laboratory catalogue entries |
 | laboratory.result.record | Record permitted test results |
 | laboratory.result.review | Review or amend results through controlled workflow |
 | component.process | Record component processing |
@@ -111,6 +113,8 @@ Legend: ✓ = baseline grant; D = conditional/delegated grant requiring explicit
 | Donor assessment | — | D | — | — | ✓ | — | — | — | R | — | — | — | — | — | — |
 | Collection record | — | D | ✓ | D | D | — | — | — | R | — | — | — | — | — | — |
 | Sample/test operations | — | D | — | — | D | ✓ | — | — | R | — | — | — | — | — | — |
+| Catalogue draft management | — | D | — | — | D | — | — | — | R | — | — | — | — | — | — |
+| Catalogue approval | — | — | — | — | D* | — | — | — | R | — | — | — | — | — | — |
 | Test review | — | D | — | — | D | D | — | — | R | — | — | — | — | — | — |
 | Component release | — | — | — | — | D* | — | — | — | R | — | — | — | — | — | — |
 | Inventory/location | — | D | D | — | D | — | ✓ | D | R | — | — | — | — | — | — |
@@ -126,6 +130,8 @@ Legend: ✓ = baseline grant; D = conditional/delegated grant requiring explicit
 | Scoped audit/report read | D | D | — | — | — | — | — | — | ✓ | D | — | — | — | — | — |
 
 *Component release must be granted only to personnel formally authorized under the blood bank's approved clinical governance. A role label alone does not establish clinical authority.
+
+*Catalogue authors cannot approve their own entries. The Medical Officer role is the baseline approver; the Blood Bank Super User can prepare and submit drafts but cannot self-approve.
 
 ## 5. Separation-of-duty controls
 
