@@ -1,13 +1,23 @@
--- TEMPLATE ONLY: do not activate test catalogue entries without clinical governance approval.
--- Replace placeholders with the exact approved local laboratory protocol details.
-USE blood_bank;
-
--- Example insert is intentionally disabled until an authorized laboratory owner fills in values:
--- INSERT INTO lab_test_catalog
---   (test_code,name,description,is_required,active_from,active_to,status,protocol_version)
--- VALUES
---   ('REPLACE_WITH_APPROVED_CODE','REPLACE_WITH_APPROVED_NAME',
---    'Approved local test description',TRUE,'2027-01-01',NULL,'DRAFT','REPLACE_WITH_PROTOCOL_VERSION');
+-- TEMPLATE ONLY: use the Blood Bank > Laboratory > Laboratory test catalogue UI.
+-- Do not invent test names, test codes, result codes, interpretation or clinical protocols.
+-- Copy values only from the blood bank's current, controlled and approved catalogue/SOP.
+-- New real entries must remain DRAFT, be submitted, and be activated only by a
+-- different authorized Medical Officer with an approval/document-control reference.
+-- Direct SQL status changes to ACTIVE are prohibited by the V017 approval constraint.
 --
--- After independent review and approval, an authorized database administrator may set
--- status='ACTIVE' for the approved version and retire superseded versions.
+-- Required UI fields:
+--   test_code        Exact local approved code (uppercase letters, digits, _ or -)
+--   name             Exact approved test name
+--   description      Approved scope/description
+--   is_required      Whether the approved local policy requires it
+--   protocol_version Controlled SOP version
+--   active_from      Effective date from the controlled document
+--   active_to        Optional end date
+--   approvalReference Entered by the independent approver when approving
+--
+-- The catalogue is organization-scoped. Do not create global REAL entries.
+-- For UI/API development only, use the guarded SIMULATED catalogue seed command:
+--   APP_ENV=development
+--   DB_SEED_SIMULATED_LAB_CATALOGUE=true
+--   npm run db:seed:simulated-lab-catalogue
+-- Simulated entries are NOT FOR CLINICAL USE and cannot satisfy component processing.
