@@ -189,6 +189,7 @@ function LaboratoryWorkspace({ctx,onError,onNotice,onRefresh}){
    </form>}
    <p className="muted">Approval is a separate permission. The author cannot approve their own catalogue entry. Simulated entries, when enabled in development, are labelled separately and are never available in production.</p>
   </section>}
+  {ctx.permissions.includes('laboratory.sample.manage')&&<>
   <section className="panel"><div className="panel-heading"><div><h3>Register collected unit</h3><p className="muted">Only quarantined units awaiting testing at this branch are selectable.</p></div><span className="count-pill">{units.length} awaiting</span></div>
    <form className="profile-grid" onSubmit={createSample}>
     <label className="field"><span>Collected blood unit</span><select required value={unitPublicId} onChange={e=>setUnitPublicId(e.target.value)}><option value="">Select a collected unit</option>{units.map(u=><option key={u.publicId} value={u.publicId}>{u.unitCode} · {u.donorName||'Donor'} · {u.status}</option>)}</select></label>
@@ -210,6 +211,7 @@ function LaboratoryWorkspace({ctx,onError,onNotice,onRefresh}){
     </form>
    </article>)}
   </section>
+  </>}
  </div>;
 }
 
