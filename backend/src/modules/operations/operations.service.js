@@ -171,7 +171,7 @@ async function createSample(orgId, branchId, actorId, input) {
     const [rows] = await c.execute("SELECT public_id AS publicId,sample_code AS sampleCode,status FROM lab_samples WHERE id=?",[r.insertId]); return rows[0];
   });
 }
-const simulatedCatalogueEnabled = () => ['development','test'].includes(process.env.APP_ENV) && process.env.DB_SEED_SIMULATED_LAB_CATALOGUE === 'true';
+const simulatedCatalogueEnabled = () => process.env.NODE_ENV !== 'production' && ['development','test'].includes(process.env.APP_ENV) && process.env.DB_SEED_SIMULATED_LAB_CATALOGUE === 'true';
 async function listTestCatalog(orgId) {
   const [rows] = await pool.execute(
     "SELECT test_code AS testCode,name,description,is_required AS isRequired,active_from AS activeFrom,active_to AS activeTo,protocol_version AS protocolVersion,catalogue_kind AS catalogueKind FROM lab_test_catalog WHERE status='ACTIVE' AND active_from<=CURRENT_DATE() AND (active_to IS NULL OR active_to>=CURRENT_DATE()) AND ((catalogue_kind='REAL' AND organization_id=(SELECT id FROM organizations WHERE public_id=?)) OR (catalogue_kind='SIMULATED' AND organization_id IS NULL AND ?=TRUE)) ORDER BY catalogue_kind,test_code",
