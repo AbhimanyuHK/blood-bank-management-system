@@ -143,40 +143,7 @@ export default function Home() {
   if (loading) return <main className="loading">Loading BloodLink…</main>;
 
   if (!token) return (
-    <main className="auth-shell">
-      <section className="auth-story">
-        <div className="brand"><span className="brand-mark">✚</span> BloodLink</div>
-        <div className="story-copy">
-          <p className="eyebrow">CONNECTED CARE NETWORK</p>
-          <h1>Every donation can make a difference.</h1>
-          <p>One coordinated workspace for donors, blood banks and hospitals—with traceability and responsible access at every step.</p>
-        </div>
-        <div className="story-foot"><span>Donor-first</span><span>Organization-aware</span><span>Traceable workflows</span></div>
-      </section>
-      <section className="auth-panel">
-        <div className="mobile-brand brand"><span className="brand-mark">✚</span> BloodLink</div>
-        <div className="auth-card">
-          <p className="eyebrow">{mode === 'login' ? 'WELCOME BACK' : 'JOIN THE NETWORK'}</p>
-          <h2>{mode === 'login' ? 'Sign in to your workspace' : 'Create your account'}</h2>
-          <p className="muted">{mode === 'login' ? 'Access your donor or organization workspace.' : 'Create a public account to start your donor journey.'}</p>
-          {error && <div className="alert error">{error}</div>}
-          {notice && <div className="alert success">{notice}</div>}
-          <form onSubmit={submitAuth} className="form-stack">
-            {mode === 'register' && <Field label="Full name" required value={form.fullName} onChange={e => setForm({ ...form, fullName: e.target.value })} autoComplete="name" />}
-            {mode === 'login'
-              ? <Field label="Email or phone" required value={form.identifier} onChange={e => setForm({ ...form, identifier: e.target.value })} autoComplete="username" />
-              : <>
-                  <Field label="Email address" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} autoComplete="email" />
-                  <Field label="Phone (E.164)" placeholder="+919876543210" value={form.phoneE164} onChange={e => setForm({ ...form, phoneE164: e.target.value })} />
-                </>}
-            <Field label="Password" type="password" required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
-            <button className="primary-button" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
-          </form>
-          <p className="switch-mode">{mode === 'login' ? 'New to BloodLink?' : 'Already registered?'} <button onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</button></p>
-        </div>
-        <p className="legal-note">By continuing, you agree to use this platform in accordance with applicable privacy, donor-consent and blood-bank operating policies.</p>
-      </section>
-    </main>
+    <main className="auth-shell"><section className="auth-panel"><div className="auth-card"><h2>Sign in required</h2><p className="muted">Use the shared BloodLink sign-in to continue to your donor workspace.</p><a className="primary-button" href="/login?next=%2Fdonor">Continue to sign in →</a><p className="switch-mode"><a href="/">Back to BloodLink home</a></p></div></section></main>
   );
 
   const nav = [
