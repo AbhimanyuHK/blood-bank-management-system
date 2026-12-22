@@ -41,6 +41,7 @@ export default function WorkspacePortal({type}){
  {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert success">{notice}</div>}
  {type!=='platform'&&<div className="panel"><div className="profile-grid"><SelectField label={type==='hospital'?'Hospital':'Blood bank'}><select value={selected?.publicId||''} onChange={e=>{setOrg(e.target.value);setBranch('');}}><option value="">Select organization</option>{eligible.map(o=><option key={o.publicId} value={o.publicId}>{o.name}</option>)}</select></SelectField>{type==='blood-bank'&&<SelectField label="Branch"><select value={selectedBranch?.branchPublicId||''} onChange={e=>setBranch(e.target.value)}><option value="">Select branch</option>{branchList.map(b=><option key={b.branchPublicId} value={b.branchPublicId}>{b.branchName} · {b.city||''}</option>)}</select></SelectField>}</div>{!eligible.length&&<p className="muted">No active organization membership is linked to this account. Ask your organization administrator to invite you and assign an appropriate role.</p>}</div>}
  {type==='blood-bank'&&<><div className="welcome-card"><div><p className="eyebrow">BLOOD BANK OPERATIONS</p><h2>{selectedBranch?.branchName||'Choose a branch'}</h2><p>Manage donor visits, testing, stock and request fulfilment.</p></div><div className="welcome-symbol">✚</div></div><div className="metric-grid"><div className="metric-card"><span>Current queue</span><strong>{rows.length}</strong><small>Records in this view</small></div><div className="metric-card"><span>Blood bank</span><strong>{selected?.name||'—'}</strong><small>Authorized organization</small></div><div className="metric-card"><span>Branch</span><strong>{selectedBranch?.branchName||'—'}</strong><small>Operating location</small></div></div><div className="panel"><div className="panel-heading"><div><p className="eyebrow">OPERATIONAL QUEUE</p><h2>{tabs.find(x=>x[0]===tab)?.[1]}</h2><p className="muted">Actions use selected records. Internal IDs remain hidden.</p></div><button className="secondary-button" onClick={load} disabled={busy}>Refresh</button></div>
+ {tab==='appointments'&&<AppointmentSlotCreator ctx={ctx} busy={busy} onError={setError} onNotice={setNotice} onCreated={load}/>}
  {tab==='appointments'?<DataTable rows={rows} cols={[{k:'donorName',t:'Donor'},{k:'appointmentStartAt',t:'Appointment',render:r=>new Date(r.appointmentStartAt).toLocaleString()},{k:'status',t:'Status'},{k:'action',t:'Action',render:r=><AppointmentActions row={r} ctx={ctx} busy={busy} onRefresh={load} onError={setError} onNotice={setNotice}/>}]}/>
  :tab==='requests'?<DataTable rows={rows} cols={[{k:'requestNumber',t:'Request'},{k:'channel',t:'Channel'},{k:'urgency',t:'Urgency'},{k:'status',t:'Status'},{k:'itemCount',t:'Items'}]}/>
  :tab==='inventory'?<DataTable rows={rows} cols={[{k:'componentCode',t:'Component'},{k:'componentTypeCode',t:'Type'},{k:'bloodGroup',t:'Blood group'},{k:'status',t:'Status'},{k:'expiresAt',t:'Expiry'}]}/>
@@ -56,6 +57,35 @@ export default function WorkspacePortal({type}){
  {type==='platform'&&<><div className="welcome-card"><div><p className="eyebrow">PLATFORM GOVERNANCE</p><h2>Organization network</h2><p>Manage participating organizations without automatic access to clinical records.</p></div><div className="welcome-symbol">✚</div></div><div className="panel"><div className="profile-grid"><SelectField label="Search organizations"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Organization name or city"/></SelectField><SelectField label="Status"><select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{['PENDING_APPROVAL','ACTIVE','SUSPENDED','CLOSED'].map(s=><option key={s}>{s}</option>)}</select></SelectField></div><button className="primary-button" onClick={load}>Search</button></div><div className="panel"><div className="panel-heading"><h2>Organizations</h2><span className="count-pill">{rows.length}</span></div><DataTable rows={rows} cols={[{k:'displayName',t:'Organization'},{k:'organizationType',t:'Type'},{k:'city',t:'City'},{k:'status',t:'Status'},{k:'activeMembers',t:'Members'},{k:'branchCount',t:'Branches'}]}/></div></>}
  <div className="notice-card"><b>Clinical safeguards</b><p>Eligibility, test interpretation, compatibility and component release must follow approved professional policies. BloodLink records authorized decisions; it does not make clinical decisions.</p></div></div><footer className="footer">BloodLink · Role-based access · Traceable workflows</footer></section></main>;
 }
+function AppointmentSlotCreator({ctx,busy,onError,onNotice,onCreated}){
+ const [open,setOpen]=useState(false);
+ const [startsAt,setStartsAt]=useState('');
+ const [endsAt,setEndsAt]=useState('');
+ const [capacity,setCapacity]=useState('5');
+ const [saving,setSaving]=useState(false);
+ async function submit(e){
+  e.preventDefault();onError('');
+  const start=new Date(startsAt),end=new Date(endsAt);
+  if(Number.isNaN(start.getTime())||Number.isNaN(end.getTime())||start<=new Date()||end<=start){onError('Choose a future start time and an end time after the start.');return;}
+  setSaving(true);
+  try{
+   const slot=await call('/appointments/slots',ctx,'POST',{startsAt:start.toISOString(),endsAt:end.toISOString(),capacity:Number(capacity)});
+   setStartsAt('');setEndsAt('');setCapacity('5');setOpen(false);
+   onNotice('Appointment slot created successfully. Capacity: '+slot.capacity+'. Donors can now book this slot from the public appointment flow.');
+   await onCreated();
+  }catch(err){onError(err.message);}finally{setSaving(false);}
+ }
+ return <section className="slot-creator">
+  <div className="panel-heading"><div><b>Create donor appointment slots</b><p className="muted">Publish an available date and time for donors at the selected branch.</p></div><button type="button" className="primary-button" onClick={()=>setOpen(v=>!v)} disabled={!ctx.org||!ctx.branch||busy}>{open?'Close':'Create slot'}</button></div>
+  {open&&<form className="profile-grid" onSubmit={submit}>
+   <label className="field"><span>Starts at</span><input type="datetime-local" required value={startsAt} onChange={e=>setStartsAt(e.target.value)}/></label>
+   <label className="field"><span>Ends at</span><input type="datetime-local" required value={endsAt} onChange={e=>setEndsAt(e.target.value)}/></label>
+   <label className="field"><span>Donor capacity</span><input type="number" required min="1" max="100" value={capacity} onChange={e=>setCapacity(e.target.value)}/></label>
+   <div className="form-actions"><button className="primary-button" disabled={saving||busy}>{saving?'Creating…':'Publish appointment slot'}</button></div>
+  </form>}
+ </section>;
+}
+
 function AppointmentActions({row,ctx,busy,onRefresh,onError,onNotice}){
  const [mode,setMode]=useState('');
  const [outcome,setOutcome]=useState('ELIGIBLE');
