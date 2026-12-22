@@ -83,7 +83,7 @@ function AppointmentActions({row,ctx,busy,onRefresh,onError,onNotice}){
    setMode('');onNotice('Donation collected and unit quarantined: '+(result.unitCode||unitCode)+'. Continue with laboratory sample registration in the Laboratory workspace tab.');await onRefresh();
   }catch(err){onError(err.message);}finally{setSaving(false);}
  }
- if(row.status==='PENDING')return <button className="secondary-button" disabled={busy} onClick={()=>onRefresh()||null}>Refresh record</button>;
+ if(row.status==='PENDING')return <button className="secondary-button" disabled={busy} onClick={async()=>{try{await call('/appointments/'+row.publicId+'/status',ctx,'PATCH',{status:'CONFIRMED'});onNotice('Appointment confirmed. The donor can be checked in on arrival.');await onRefresh();}catch(e){onError(e.message);}}}>Confirm</button>;
  if(row.status==='CONFIRMED')return <button className="secondary-button" disabled={busy} onClick={async()=>{try{await call('/appointments/'+row.publicId+'/status',ctx,'PATCH',{status:'CHECKED_IN'});onNotice('Donor checked in. The next step is medical eligibility assessment.');await onRefresh();}catch(e){onError(e.message);}}}>Check in</button>;
  if(row.status==='CHECKED_IN'&&!mode)return <button className="primary-button" disabled={busy} onClick={()=>setMode('assessment')}>Record eligibility assessment</button>;
  if(row.status==='CHECKED_IN'&&mode==='assessment')return <form className="inline-workflow-form" onSubmit={submitAssessment}>
