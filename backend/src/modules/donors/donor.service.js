@@ -14,10 +14,22 @@ async function getOwn(userId){
  return rows[0];
 }
 async function updateOwn(userId,input){
- const cols={dateOfBirth:'date_of_birth',sexOrGender:'sex_or_gender',preferredContactMethod:'preferred_contact_method'};
- const entries=Object.entries(input);const set=entries.map(([k])=>cols[k]+' = ?').join(', ');
- const [r]=await pool.execute('UPDATE donors SET '+set+' WHERE user_id=?',[...entries.map(([,v])=>v),userId]);
- if(!r.affectedRows){const [rows]=await pool.execute('SELECT id FROM donors WHERE user_id=?',[userId]);if(!rows[0])throw new HttpError(404,'DONOR_PROFILE_NOT_FOUND','A donor profile was not found for this account.');}
+ const connection=await pool.getConnection();
+ try{
+  await connection.beginTransaction();
+  const [rows]=await connection.execute('SELECT id,blood_group_source AS bloodGroupSource FROM donors WHERE user_id=? FOR UPDATE',[userId]);
+  if(!rows[0])throw new HttpError(404,'DONOR_PROFILE_NOT_FOUND','A donor profile was not found for this account.');
+  const sets=[],values=[];
+  const cols={dateOfBirth:'date_of_birth',sexOrGender:'sex_or_gender',preferredContactMethod:'preferred_contact_method'};
+  for(const [key,column] of Object.entries(cols)){if(Object.prototype.hasOwnProperty.call(input,key)){sets.push(column+'=?');values.push(input[key]??null);}}
+  if(Object.prototype.hasOwnProperty.call(input,'bloodGroup')){
+   if(rows[0].bloodGroupSource==='VERIFIED')throw new HttpError(409,'VERIFIED_BLOOD_GROUP_LOCKED','Your blood group has been verified and can only be changed by an authorized blood-bank professional.');
+   sets.push('blood_group=?','blood_group_source=?');
+   values.push(input.bloodGroup||null,input.bloodGroup?'SELF_REPORTED':'UNKNOWN');
+  }
+  if(sets.length){values.push(userId);await connection.execute('UPDATE donors SET '+sets.join(', ')+' WHERE user_id=?',values);}
+  await connection.commit();
+ }catch(error){await connection.rollback().catch(()=>{});throw error;}finally{connection.release();}
  return getOwn(userId);
 }
 async function getScoped(publicId,organizationPublicId,branchPublicId){
