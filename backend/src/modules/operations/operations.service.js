@@ -153,7 +153,7 @@ async function listEligibleLabUnits(orgId,branchId) {
  const [rows]=await pool.execute("SELECT u.public_id AS publicId,u.unit_code AS unitCode,u.status,usr.full_name AS donorName FROM collected_units u JOIN donations d ON d.id=u.donation_id JOIN donors dn ON dn.id=d.donor_id JOIN users usr ON usr.id=dn.user_id WHERE d.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND d.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) AND u.status IN ('QUARANTINED','PENDING_TESTING') AND NOT EXISTS (SELECT 1 FROM lab_samples s WHERE s.collected_unit_id=u.id) ORDER BY d.collected_at DESC LIMIT 200",[orgId,branchId]); return rows;
 }
 async function listSampleTests(orgId,branchId,samplePublicId) {
- const [rows]=await pool.execute("SELECT tr.public_id AS publicId,tc.test_code AS testCode,tr.run_reference AS runReference,tr.result_code AS resultCode,tr.result_summary AS resultSummary,tr.instrument_reference AS instrumentReference,tr.status,tr.performed_at AS performedAt,tr.reviewed_by_user_id AS reviewedBy,tr.reviewed_at AS reviewedAt,tr.review_notes AS reviewNotes FROM lab_test_runs tr JOIN lab_test_catalog tc ON tc.id=tr.test_catalog_id JOIN lab_samples s ON s.id=tr.lab_sample_id JOIN collected_units u ON u.id=s.collected_unit_id JOIN donations d ON d.id=u.donation_id WHERE s.public_id=? AND d.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND d.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) ORDER BY tr.performed_at",[samplePublicId,orgId,branchId]); return rows;
+ const [rows]=await pool.execute("SELECT tr.public_id AS publicId,tc.test_code AS testCode,tr.run_reference AS runReference,tr.result_code AS resultCode,tr.result_summary AS resultSummary,tr.instrument_reference AS instrumentReference,tr.status,tr.performed_at AS performedAt,tr.reviewed_by_user_id AS reviewedBy,reviewer.full_name AS reviewedByName,tr.reviewed_by_role_code AS reviewedByRoleCode,tr.reviewed_at AS reviewedAt,tr.review_notes AS reviewNotes FROM lab_test_runs tr JOIN lab_test_catalog tc ON tc.id=tr.test_catalog_id JOIN lab_samples s ON s.id=tr.lab_sample_id JOIN collected_units u ON u.id=s.collected_unit_id JOIN donations d ON d.id=u.donation_id LEFT JOIN users reviewer ON reviewer.id=tr.reviewed_by_user_id WHERE s.public_id=? AND d.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND d.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) ORDER BY tr.performed_at",[samplePublicId,orgId,branchId]); return rows;
 }
 async function listSamples(orgId, branchId) {
   const [rows] = await pool.execute("SELECT s.public_id AS publicId,s.sample_code AS sampleCode,s.sampled_at AS sampledAt,s.status,u.unit_code AS unitCode FROM lab_samples s JOIN collected_units u ON u.id=s.collected_unit_id JOIN donations d ON d.id=u.donation_id JOIN organizations o ON o.id=d.organization_id JOIN blood_bank_branches b ON b.id=d.branch_id WHERE o.public_id=? AND b.public_id=? ORDER BY s.sampled_at DESC LIMIT 200",[orgId,branchId]);
@@ -266,9 +266,17 @@ async function reviewTest(runPublicId,orgId,branchId,actorId,input) {
     if(run.reviewer) throw new HttpError(409,'TEST_ALREADY_REVIEWED','This test run has already been reviewed.');
     if(Number(run.performer)===Number(actorId)) throw new HttpError(409,'SELF_REVIEW_NOT_ALLOWED','A test result must be reviewed by a different authorized user.');
     if(run.status!=='COMPLETED') throw new HttpError(409,'TEST_RUN_NOT_REVIEWABLE','Only completed test runs can be reviewed.');
-    await c.execute("UPDATE lab_test_runs SET status=?,reviewed_by_user_id=?,reviewed_at=UTC_TIMESTAMP(3),review_notes=? WHERE id=?", [input.accepted?'COMPLETED':'INVALID',actorId,input.notes||null,run.id]);
+
+    const [reviewerRoles] = await c.execute(
+      "SELECT r.code FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE ura.user_id=? AND ura.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND ura.revoked_at IS NULL AND r.is_active=TRUE AND r.code IN ('BLOOD_BANK_SUPER_USER','MEDICAL_OFFICER') AND (ura.branch_id IS NULL OR ura.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?)) ORDER BY CASE r.code WHEN 'BLOOD_BANK_SUPER_USER' THEN 1 WHEN 'MEDICAL_OFFICER' THEN 2 ELSE 3 END LIMIT 1",
+      [actorId,orgId,branchId]
+    );
+    const reviewerRoleCode=reviewerRoles[0]?.code;
+    if(!reviewerRoleCode) throw new HttpError(403,'LAB_REVIEW_ROLE_REQUIRED','Only an authorized Medical Officer or Blood Bank Super User may review laboratory results.');
+
+    await c.execute("UPDATE lab_test_runs SET status=?,reviewed_by_user_id=?,reviewed_by_role_code=?,reviewed_at=UTC_TIMESTAMP(3),review_notes=? WHERE id=?", [input.accepted?'COMPLETED':'INVALID',actorId,reviewerRoleCode,input.notes||null,run.id]);
     await c.execute("UPDATE lab_samples s JOIN lab_test_runs tr ON tr.lab_sample_id=s.id SET s.status='COMPLETED' WHERE s.id=(SELECT lab_sample_id FROM lab_test_runs WHERE id=?) AND NOT EXISTS (SELECT 1 FROM lab_test_runs x WHERE x.lab_sample_id=s.id AND x.status='INVALID')",[run.id]);
-    return {publicId:runPublicId,reviewed:true,reviewedBy:actorId,decision:input.accepted?'ACCEPTED':'REJECTED',reviewNotes:input.notes||null};
+    return {publicId:runPublicId,reviewed:true,reviewedBy:actorId,reviewedByRoleCode:reviewerRoleCode,reviewerLabel:reviewerRoleCode==='BLOOD_BANK_SUPER_USER'?'SUPER USER APPROVED':'MEDICAL OFFICER REVIEWED',decision:input.accepted?'ACCEPTED':'REJECTED',reviewNotes:input.notes||null};
   });
 }
 async function listComponents(orgId, branchId) {
