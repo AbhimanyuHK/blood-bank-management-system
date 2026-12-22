@@ -20,6 +20,11 @@ ALTER TABLE lab_test_catalog
   ADD CONSTRAINT fk_lab_catalog_approver FOREIGN KEY (approved_by_user_id) REFERENCES users(id) ON UPDATE RESTRICT ON DELETE RESTRICT,
   ADD CONSTRAINT chk_lab_catalog_status CHECK (status IN ('DRAFT','SUBMITTED','ACTIVE','RETIRED')),
   ADD CONSTRAINT chk_lab_catalog_kind CHECK (catalogue_kind IN ('REAL','SIMULATED')),
+);
+
+-- Existing active rows have no approval provenance in the legacy schema. Require review again.
+UPDATE lab_test_catalog SET status='DRAFT' WHERE status='ACTIVE';
+ALTER TABLE lab_test_catalog
   ADD CONSTRAINT chk_lab_catalog_approval CHECK (
     (status <> 'ACTIVE' OR catalogue_kind='SIMULATED' OR
       (approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL AND approval_reference IS NOT NULL))
