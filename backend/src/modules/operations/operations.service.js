@@ -396,7 +396,7 @@ async function prepareIssue(orgId,branchId,actorId,input) {
   if(!input.reservationPublicIds.length) throw new HttpError(422,'ISSUE_LINES_REQUIRED','At least one reservation is required.');
   const [reservations]=await c.execute("SELECT sr.id,sr.component_id,sr.request_item_id,sr.status,bi.blood_request_id FROM stock_reservations sr JOIN blood_request_items bi ON bi.id=sr.request_item_id WHERE sr.public_id IN ("+input.reservationPublicIds.map(()=>'?').join(',')+") AND bi.blood_request_id=? FOR UPDATE",[...input.reservationPublicIds,req.id]);
   if(reservations.length!==input.reservationPublicIds.length || reservations.some(x=>x.status!=='ACTIVE')) throw new HttpError(409,'RESERVATION_NOT_ACTIVE','Every selected reservation must be active and belong to this request.');
-  const [issue]=await c.execute("INSERT INTO blood_issues (public_id,issue_number,blood_request_id,organization_id,branch_id,status,prepared_by_user_id,authorization_mode) VALUES (UUID(),CONCAT('ISS-',DATE_FORMAT(UTC_TIMESTAMP(3),'%Y%m%d%H%i%s'),'-',UPPER(SUBSTRING(REPLACE(UUID(),'-',''),1,8))),?,(SELECT id FROM organizations WHERE public_id=?),(SELECT id FROM blood_bank_branches WHERE public_id=?),'PREPARED',?,'CLINICAL')",[req.id,orgId,branchId,actorId]);
+  const [issue]=await c.execute("INSERT INTO blood_issues (public_id,issue_number,blood_request_id,organization_id,branch_id,status,prepared_by_user_id,prepared_at,authorization_mode) VALUES (UUID(),CONCAT('ISS-',DATE_FORMAT(UTC_TIMESTAMP(3),'%Y%m%d%H%i%s'),'-',UPPER(SUBSTRING(REPLACE(UUID(),'-',''),1,8))),?,(SELECT id FROM organizations WHERE public_id=?),(SELECT id FROM blood_bank_branches WHERE public_id=?),'PREPARED',?,UTC_TIMESTAMP(3),'CLINICAL')",[req.id,orgId,branchId,actorId]);
   for(const r of reservations) await c.execute("INSERT INTO issue_lines (blood_issue_id,blood_request_id,request_item_id,component_id,reservation_id,status) VALUES (?,?,?,?,?,'ALLOCATED')",[issue.insertId,req.id,r.request_item_id,r.component_id,r.id]);
   const [created]=await c.execute("SELECT public_id FROM blood_issues WHERE id=?",[issue.insertId]);
   return {publicId:created[0].public_id,status:'PREPARED',lineCount:reservations.length};
@@ -408,6 +408,8 @@ async function authorizeIssue(orgId,branchId,actorId,publicId) {
   const issue=rows[0];if(!issue)throw notFound('ISSUE_NOT_FOUND','Issue not found.');
   if(issue.status!=='PREPARED')throw new HttpError(409,'ISSUE_NOT_PREPARED','Only a prepared issue can be authorized.');
   if(Number(issue.preparer)===Number(actorId))throw new HttpError(409,'ISSUE_DUAL_CONTROL_REQUIRED','Clinical issue authorization must be performed by a different authorized user.');
+  const [lines]=await c.execute("SELECT c.id,rd.decision_mode AS releaseMode FROM issue_lines il JOIN components c ON c.id=il.component_id LEFT JOIN component_release_decisions rd ON rd.component_id=c.id AND rd.id=(SELECT MAX(rdx.id) FROM component_release_decisions rdx WHERE rdx.component_id=c.id) WHERE il.blood_issue_id=? AND (rd.decision_mode IS NULL OR rd.decision_mode<>'CLINICAL' OR EXISTS (SELECT 1 FROM component_blood_group_verifications bgv WHERE bgv.component_id=c.id AND bgv.verification_mode='DEMO')) FOR UPDATE",[issue.id]);
+  if(lines.length)throw new HttpError(409,'DEMO_STOCK_NOT_CLINICAL','Clinical issue authorization cannot include demo-released or demo blood-group stock.');
   await c.execute("UPDATE blood_issues SET status='AUTHORIZED',authorization_mode='CLINICAL',authorized_by_user_id=?,authorized_at=UTC_TIMESTAMP(3) WHERE id=?",[actorId,issue.id]);
   await c.execute("INSERT INTO audit_logs (public_id,actor_user_id,organization_id,action_code,resource_type,resource_public_id,result,metadata) VALUES (UUID(),?,(SELECT id FROM organizations WHERE public_id=?),'ISSUE_CLINICAL_AUTHORIZED','BLOOD_ISSUE',?,'SUCCESS',JSON_OBJECT('authorizationMode','CLINICAL'))",[actorId,orgId,publicId]);
   return {publicId,status:'AUTHORIZED',authorizationMode:'CLINICAL',clinicalAuthorization:true};
@@ -458,7 +460,7 @@ async function createDispatch(orgId,branchId,actorId,input) {
   const [existing]=await c.execute("SELECT id FROM dispatches WHERE blood_issue_id=? AND status NOT IN ('CANCELLED','RETURNED') LIMIT 1 FOR UPDATE",[issues[0].id]);
   if(existing[0])throw new HttpError(409,'DISPATCH_ALREADY_EXISTS','An active dispatch already exists for this issue.');
   if(issues[0].status!=='ISSUED')throw new HttpError(409,'ISSUE_NOT_ISSUED','Only an issued order can be dispatched.');
-  const [r]=await c.execute("INSERT INTO dispatches (public_id,blood_issue_id,dispatch_number,carrier_reference,dispatched_by_user_id,status) VALUES (UUID(),?,CONCAT('DSP-',DATE_FORMAT(UTC_TIMESTAMP(3),'%Y%m%d%H%i%s'),'-',UPPER(SUBSTRING(REPLACE(UUID(),'-',''),1,8))),?,?,'PREPARED')",[issues[0].id,input.carrierReference||null,actorId]);
+  const [r]=await c.execute("INSERT INTO dispatches (public_id,blood_issue_id,dispatch_number,carrier_reference,dispatched_by_user_id,status,prepared_by_user_id,prepared_at) VALUES (UUID(),?,CONCAT('DSP-',DATE_FORMAT(UTC_TIMESTAMP(3),'%Y%m%d%H%i%s'),'-',UPPER(SUBSTRING(REPLACE(UUID(),'-',''),1,8))),?,NULL,'PREPARED',?,UTC_TIMESTAMP(3))",[issues[0].id,input.carrierReference||null,actorId]);
   const [rows]=await c.execute("SELECT public_id AS publicId,dispatch_number AS dispatchNumber,status FROM dispatches WHERE id=?",[r.insertId]);return rows[0];
  });
 }
@@ -466,7 +468,7 @@ async function updateDispatch(orgId,branchId,publicId,actorId,input) {
  return tx(async c=>{
   const [rows]=await c.execute("SELECT d.id,d.status FROM dispatches d JOIN blood_issues i ON i.id=d.blood_issue_id WHERE d.public_id=? AND i.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND i.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) FOR UPDATE",[publicId,orgId,branchId]);
   const d=rows[0];if(!d)throw notFound('DISPATCH_NOT_FOUND','Dispatch not found.');
-  if(input.status==='DISPATCHED' && d.status==='PREPARED') await c.execute("UPDATE dispatches SET status='DISPATCHED',dispatched_at=UTC_TIMESTAMP(3) WHERE id=?",[d.id]);
+  if(input.status==='DISPATCHED' && d.status==='PREPARED') await c.execute("UPDATE dispatches SET status='DISPATCHED',dispatched_by_user_id=?,dispatched_at=UTC_TIMESTAMP(3) WHERE id=?",[actorId,d.id]);
   else if(input.status==='IN_TRANSIT' && d.status==='DISPATCHED') await c.execute("UPDATE dispatches SET status='IN_TRANSIT' WHERE id=?",[d.id]);
   else throw new HttpError(409,'INVALID_DISPATCH_TRANSITION','The requested dispatch transition is not allowed.');
   return {publicId,status:input.status,actorId};
