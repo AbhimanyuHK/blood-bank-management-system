@@ -4,6 +4,20 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000/api/v1';
 const AuthContext = createContext(null);
+let refreshInFlight = null;
+
+function getRefreshedAccessToken() {
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(`${API}/auth/refresh`, { method: 'POST', credentials: 'include' })
+      .then(async response => {
+        if (!response.ok) return null;
+        const payload = await response.json().catch(() => null);
+        return payload?.data?.accessToken || null;
+      })
+      .finally(() => { refreshInFlight = null; });
+  }
+  return refreshInFlight;
+}
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(null);
@@ -21,10 +35,7 @@ export function AuthProvider({ children }) {
   }
 
   async function refresh() {
-    const response = await fetch(`${API}/auth/refresh`, { method: 'POST', credentials: 'include' });
-    if (!response.ok) return null;
-    const payload = await response.json();
-    const accessToken = payload?.data?.accessToken;
+    const accessToken = await getRefreshedAccessToken();
     if (!accessToken) return null;
     const identity = await loadIdentity(accessToken);
     setToken(accessToken);
@@ -36,10 +47,7 @@ export function AuthProvider({ children }) {
     let active = true;
     (async () => {
       try {
-        const response = await fetch(`${API}/auth/refresh`, { method: 'POST', credentials: 'include' });
-        if (!response.ok) return;
-        const payload = await response.json();
-        const accessToken = payload?.data?.accessToken;
+        const accessToken = await getRefreshedAccessToken();
         if (accessToken) {
           const identity = await loadIdentity(accessToken);
           if (active) { setToken(accessToken); setUser(identity); }
