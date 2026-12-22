@@ -44,7 +44,7 @@ export default function WorkspacePortal({type}){
  {type==='blood-bank'&&<><div className="welcome-card"><div><p className="eyebrow">BLOOD BANK OPERATIONS</p><h2>{selectedBranch?.branchName||'Choose a branch'}</h2><p>Manage donor visits, testing, stock and request fulfilment.</p></div><div className="welcome-symbol">✚</div></div><div className="metric-grid"><div className="metric-card"><span>Current queue</span><strong>{rows.length}</strong><small>Records in this view</small></div><div className="metric-card"><span>Blood bank</span><strong>{selected?.name||'—'}</strong><small>Authorized organization</small></div><div className="metric-card"><span>Branch</span><strong>{selectedBranch?.branchName||'—'}</strong><small>Operating location</small></div></div><div className="panel"><div className="panel-heading"><div><p className="eyebrow">OPERATIONAL QUEUE</p><h2>{tabs.find(x=>x[0]===tab)?.[1]}</h2><p className="muted">Actions use selected records. Internal IDs remain hidden.</p></div><button className="secondary-button" onClick={load} disabled={busy}>Refresh</button></div>
  {tab==='appointments'&&<AppointmentSlotCreator ctx={ctx} busy={busy} onError={setError} onNotice={setNotice} onCreated={load}/>}
  {tab==='appointments'?<DataTable rows={rows} cols={[{k:'donorName',t:'Donor'},{k:'appointmentStartAt',t:'Appointment',render:r=>new Date(r.appointmentStartAt).toLocaleString()},{k:'status',t:'Status'},{k:'action',t:'Action',render:r=><AppointmentActions row={r} ctx={ctx} busy={busy} onRefresh={load} onError={setError} onNotice={setNotice}/>}]}/>
- :tab==='requests'?<DataTable rows={rows} cols={[{k:'requestNumber',t:'Request'},{k:'channel',t:'Channel'},{k:'urgency',t:'Urgency'},{k:'status',t:'Status'},{k:'itemCount',t:'Items'}]}/>
+ :tab==='requests'?<RequestAllocationWorkspace ctx={ctx} rows={rows} busy={busy} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :tab==='inventory'?<InventoryWorkspace ctx={ctx} rows={rows} busy={busy} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :tab==='laboratory'?<LaboratoryWorkspace ctx={ctx} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :tab==='components'?<ComponentWorkspace ctx={ctx} onError={setError} onNotice={setNotice} onRefresh={load}/>
@@ -87,6 +87,33 @@ function InventoryWorkspace({ctx,rows,busy,onError,onNotice,onRefresh}){
   </form>}
   <div className="panel-heading"><h3>Component stock</h3><button className="secondary-button" onClick={()=>{onRefresh();reload();}} disabled={busy||saving}>Refresh</button></div>
   <DataTable rows={rows} cols={[{k:'componentCode',t:'Component'},{k:'componentTypeCode',t:'Type'},{k:'bloodGroup',t:'Blood group'},{k:'status',t:'Status'},{k:'locationName',t:'Storage location'},{k:'expiresAt',t:'Expiry',render:r=>r.expiresAt?new Date(r.expiresAt).toLocaleString():'—'},{k:'demo',t:'Demo status',render:r=>r.isDemo||r.releaseMode==='DEMO'||r.bloodGroupVerificationMode==='DEMO'?'DEMO — NOT CLINICAL':'—'}]}/>
+ </div>;
+}
+
+
+function RequestAllocationWorkspace({ctx,rows,busy,onError,onNotice,onRefresh}){
+ const [selected,setSelected]=useState(''),[items,setItems]=useState([]),[stock,setStock]=useState([]),[loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[components,setComponents]=useState({});
+ const demo=ctx.demoSuperUserMode;
+ async function choose(id){setSelected(id);setItems([]);setLoading(true);onError('');try{const [detail,inventory]=await Promise.all([call('/operations/requests/'+id+'/items',ctx),call('/operations/inventory',ctx)]);setItems(Array.isArray(detail)?detail:[]);setStock(Array.isArray(inventory)?inventory:[]);}catch(e){onError(e.message);}finally{setLoading(false);}}
+ async function operationalReview(){setSaving(true);onError('');try{await call('/operations/requests/'+selected+'/review',ctx,'POST',{decision:'APPROVE',notes:demo?'Approved for the controlled demo workflow.':'Operational review completed.',policyVersion:demo?'DEMO-OPS-1':'OPS-1'});onNotice(demo?'Request operationally approved in demo workflow. This is not clinical allocation authorization.':'Request operationally approved.');await onRefresh();await choose(selected);}catch(e){onError(e.message);}finally{setSaving(false);}}
+ async function demoReview(item){setSaving(true);onError('');try{await call('/operations/requests/'+selected+'/items/'+item.itemPublicId+'/demo-allocation-review',ctx,'POST',{decision:'APPROVE',notes:'Single-login demonstration allocation review; not a clinical compatibility decision.',policyVersion:'DEMO-ALLOCATION-1'});onNotice('DEMO allocation review recorded. Not a clinical authorization.');await choose(selected);}catch(e){onError(e.message);}finally{setSaving(false);}}
+ async function reserve(item){const componentPublicId=components[item.itemPublicId];if(!componentPublicId)return;setSaving(true);onError('');try{const result=await call('/operations/reservations',ctx,'POST',{requestItemPublicId:item.itemPublicId,componentPublicId});onNotice('Demo stock reserved. Reservation '+result.reservationPublicId+'. This is not clinical allocation.');await choose(selected);await onRefresh();}catch(e){onError(e.message);}finally{setSaving(false);}}
+ const selectedRequest=rows.find(x=>x.publicId===selected);
+ function candidates(item){return stock.filter(x=>x.status==='RELEASED'&&x.releaseMode==='DEMO'&&x.componentTypeCode===item.componentTypeCode&&(!item.bloodGroup||x.bloodGroup===item.bloodGroup));}
+ return <div className="stack">
+  {demo&&<div className="notice-card"><b>DEMO REQUEST FULFILMENT — NOT CLINICAL</b><p>Operational approval and demo allocation review are separate records. Demo allocation can reserve only demo-released stock. No compatibility determination, clinical authorization or patient-use permission is created.</p></div>}
+  <h3>Blood request queue</h3>
+  <DataTable rows={rows} cols={[{k:'requestNumber',t:'Request'},{k:'channel',t:'Channel'},{k:'urgency',t:'Urgency'},{k:'status',t:'Status'},{k:'itemCount',t:'Items'},{k:'open',t:'Action',render:r=><button className="secondary-button" onClick={()=>choose(r.publicId)}>View items</button>}]}/>
+  {selectedRequest&&<div className="panel">
+   <div className="panel-heading"><div><h3>{selectedRequest.requestNumber}</h3><p className="muted">{selectedRequest.urgency} · {selectedRequest.status}</p></div><button className="secondary-button" onClick={()=>{setSelected('');setItems([]);}}>Close</button></div>
+   {['SUBMITTED','UNDER_REVIEW','ON_HOLD'].includes(selectedRequest.status)&&<button className="primary-button" disabled={saving||!ctx.permissions.includes('request.approve')} onClick={operationalReview}>Approve operational request</button>}
+   {loading?<p className="muted">Loading request items…</p>:<DataTable rows={items} cols={[
+    {k:'componentTypeCode',t:'Component type'},{k:'bloodGroup',t:'Requested group'},{k:'requestedUnits',t:'Units'},{k:'fulfilledUnits',t:'Fulfilled'},{k:'itemStatus',t:'Item status'},
+    {k:'demoReview',t:'Demo allocation',render:r=><button className="secondary-button" disabled={!demo||saving||!['APPROVED','PARTIALLY_FULFILLED'].includes(selectedRequest.status)} onClick={()=>demoReview(r)}>Record demo review</button>},
+    {k:'reservation',t:'Reserve demo stock',render:r=><div className="inline-actions"><select value={components[r.itemPublicId]||''} onChange={e=>setComponents(v=>({...v,[r.itemPublicId]:e.target.value}))}><option value="">Select matching demo stock</option>{candidates(r).map(x=><option key={x.publicId} value={x.publicId}>{x.componentCode} · {x.bloodGroup} · {x.locationName||'No location'}</option>)}</select><button className="secondary-button" disabled={!demo||saving||!components[r.itemPublicId]} onClick={()=>reserve(r)}>Reserve</button></div>}
+   ]}/>}
+  </div>}
+  <div className="notice-card"><b>Production control</b><p>Production reservation still requires an independent qualified clinical allocation review recorded against the approved policy version. This demo screen never substitutes a demo review for that requirement.</p></div>
  </div>;
 }
 
