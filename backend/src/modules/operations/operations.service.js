@@ -452,8 +452,9 @@ async function recordIssue(orgId,branchId,actorId,publicId) {
 }
 async function createDispatch(orgId,branchId,actorId,input) {
  return tx(async c=>{
-  const [issues]=await c.execute("SELECT id,status FROM blood_issues WHERE public_id=? AND organization_id=(SELECT id FROM organizations WHERE public_id=?) AND branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) FOR UPDATE",[input.issuePublicId,orgId,branchId]);
+  const [issues]=await c.execute("SELECT id,status,authorization_mode AS authorizationMode FROM blood_issues WHERE public_id=? AND organization_id=(SELECT id FROM organizations WHERE public_id=?) AND branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) FOR UPDATE",[input.issuePublicId,orgId,branchId]);
   if(!issues[0])throw notFound('ISSUE_NOT_FOUND','Issue not found.');
+  if(issues[0].authorizationMode==='DEMO'&&!env.demoSuperUserMode)throw new HttpError(409,'DEMO_ISSUE_NOT_CLINICAL','A demo-authorized issue cannot enter a clinical dispatch workflow.');
   const [existing]=await c.execute("SELECT id FROM dispatches WHERE blood_issue_id=? AND status NOT IN ('CANCELLED','RETURNED') LIMIT 1 FOR UPDATE",[issues[0].id]);
   if(existing[0])throw new HttpError(409,'DISPATCH_ALREADY_EXISTS','An active dispatch already exists for this issue.');
   if(issues[0].status!=='ISSUED')throw new HttpError(409,'ISSUE_NOT_ISSUED','Only an issued order can be dispatched.');
