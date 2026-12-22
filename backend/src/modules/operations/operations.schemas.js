@@ -31,8 +31,8 @@ const catalogueEntry = z.object({
  name:z.string().trim().min(3).max(120),
  description:z.string().trim().max(1000).optional(),
  isRequired:z.boolean().default(false),
- activeFrom:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
- activeTo:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+ activeFrom:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+ activeTo:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
  protocolVersion:z.string().trim().min(1).max(40)
 });
 const catalogueApproval = z.object({approvalReference:z.string().trim().min(3).max(120)});
