@@ -230,7 +230,7 @@ async function approveCatalogueEntry(orgId,branchId,actorId,testCode,input) {
     const item=rows[0]; if(!item) throw notFound('LAB_CATALOGUE_ENTRY_NOT_FOUND','Catalogue entry not found.');
     if(item.status!=='SUBMITTED') throw new HttpError(409,'LAB_CATALOGUE_NOT_SUBMITTED','Only submitted entries can be approved.');
     const [approverRoles]=await c.execute(
-      "SELECT r.code FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE ura.user_id=? AND ura.organization_id=? AND ura.revoked_at IS NULL AND r.is_active=TRUE AND (r.code='MEDICAL_OFFICER' OR (?=TRUE AND r.code='BLOOD_BANK_SUPER_USER')) AND (ura.branch_id IS NULL OR ura.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=? AND organization_id=?)) ORDER BY CASE r.code WHEN 'MEDICAL_OFFICER' THEN 1 WHEN 'BLOOD_BANK_SUPER_USER' THEN 2 ELSE 3 END LIMIT 1",
+      "SELECT r.code FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE ura.user_id=? AND ura.organization_id=? AND ura.revoked_at IS NULL AND r.is_active=TRUE AND (r.code='MEDICAL_OFFICER' OR (?=TRUE AND r.code='BLOOD_BANK_SUPER_USER')) AND (ura.branch_id IS NULL OR ura.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=? AND organization_id=?)) ORDER BY CASE r.code WHEN 'BLOOD_BANK_SUPER_USER' THEN 1 WHEN 'MEDICAL_OFFICER' THEN 2 ELSE 3 END LIMIT 1",
       [actorId,item.organization_id,env.demoSuperUserMode,branchId,item.organization_id]
     );
     const approverRoleCode=approverRoles[0]?.code;
@@ -283,7 +283,7 @@ async function reviewTest(runPublicId,orgId,branchId,actorId,input) {
     const isSelfReview=Number(run.performer)===Number(actorId);
     const isDemoReview=env.demoSuperUserMode && reviewerRoleCode==='BLOOD_BANK_SUPER_USER';
     if(isSelfReview && !isDemoReview) {
-      throw new HttpError(409,'SELF_REVIEW_NOT_ALLOWED','Production reviews require a different authorized Medical Officer. Same-user Super User approval is available only in development/test mode.');
+      throw new HttpError(409,'SELF_REVIEW_NOT_ALLOWED','Independent review is required outside Demo Super User mode.');
     }
 
     await c.execute("UPDATE lab_test_runs SET status=?,reviewed_by_user_id=?,reviewed_by_role_code=?,review_mode=?,reviewed_at=UTC_TIMESTAMP(3),review_notes=? WHERE id=?", [input.accepted?'COMPLETED':'INVALID',actorId,reviewerRoleCode,isDemoReview?'DEMO':'INDEPENDENT',input.notes||null,run.id]);
@@ -323,7 +323,7 @@ async function releaseComponent(orgId, branchId, actorId, input) {
   const [required]=await c.execute("SELECT tc.test_code FROM lab_test_catalog tc WHERE tc.organization_id=? AND tc.catalogue_kind='REAL' AND tc.status='ACTIVE' AND tc.is_required=TRUE AND tc.active_from<=CURRENT_DATE() AND (tc.active_to IS NULL OR tc.active_to>=CURRENT_DATE()) AND NOT EXISTS (SELECT 1 FROM component_test_results ctr WHERE ctr.component_id=? AND ctr.test_code=tc.test_code AND ctr.id=(SELECT MAX(latest.id) FROM component_test_results latest WHERE latest.component_id=ctr.component_id AND latest.test_code=ctr.test_code) AND ctr.reviewed_by_user_id IS NOT NULL AND ctr.review_decision='ACCEPT' AND ctr.protocol_version=?)",[cs[0].organizationId,cs[0].id,input.protocolVersion]);
   if(required.length) throw new HttpError(409,'REQUIRED_TESTS_NOT_REVIEWED','All currently required active tests must have independently reviewed results under the selected protocol version before release can be considered.',required.map(x=>({testCode:x.test_code})));
   const [actors]=await c.execute("SELECT performed_by_user_id AS actorId FROM component_test_results WHERE component_id=? UNION SELECT reviewed_by_user_id AS actorId FROM component_test_results WHERE component_id=? AND reviewed_by_user_id IS NOT NULL",[cs[0].id,cs[0].id]);
-  const [demoRole]=env.demoSuperUserMode?await c.execute("SELECT 1 FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE ura.user_id=? AND ura.organization_id=? AND ura.revoked_at IS NULL AND r.is_active=TRUE AND r.code='BLOOD_BANK_SUPER_USER' AND (ura.branch_id IS NULL OR ura.branch_id=?) LIMIT 1",[actorId,cs[0].organizationId,branchId]):[[]];
+  const [demoRole]=env.demoSuperUserMode?await c.execute("SELECT 1 FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE ura.user_id=? AND ura.organization_id=? AND ura.revoked_at IS NULL AND r.is_active=TRUE AND r.code='BLOOD_BANK_SUPER_USER' AND (ura.branch_id IS NULL OR ura.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=? AND organization_id=?)) LIMIT 1",[actorId,cs[0].organizationId,branchId,cs[0].organizationId]):[[]];
   const isDemoRelease=!!demoRole.length;
   if(actors.some(x=>Number(x.actorId)===Number(actorId)) && !isDemoRelease) throw new HttpError(409,'RELEASE_SELF_APPROVAL_NOT_ALLOWED','The release decision must be made by a different authorized person outside Demo Super User mode.');
   await c.execute("INSERT INTO component_release_decisions (component_id,decision,decision_reason,decided_by_user_id,decided_at,protocol_version,decision_mode) VALUES (?,'RELEASE',?,?,UTC_TIMESTAMP(3),?,?)",[cs[0].id,input.reason,actorId,input.protocolVersion,isDemoRelease?'DEMO':'CLINICAL']);
