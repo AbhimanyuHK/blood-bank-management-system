@@ -2,6 +2,8 @@ USE blood_bank;
 -- Development/test fixtures only. @demo_password_hash is set by seed-demo-data.js.
 INSERT INTO users (public_id,email,full_name,account_status,email_verified_at) VALUES
 (UUID(),'platform.admin@bloodbank.test','Demo Platform Administrator','ACTIVE',UTC_TIMESTAMP(3)),
+(UUID(),'bb.superuser@bloodbank.test','Demo Blood Bank Super User','ACTIVE',UTC_TIMESTAMP(3)),
+(UUID(),'hospital.superuser@bloodbank.test','Demo Hospital Super User','ACTIVE',UTC_TIMESTAMP(3)),
 (UUID(),'bb.admin@bloodbank.test','Demo Blood Bank Administrator','ACTIVE',UTC_TIMESTAMP(3)),
 (UUID(),'bb.staff@bloodbank.test','Demo Blood Bank Staff','ACTIVE',UTC_TIMESTAMP(3)),
 (UUID(),'donor.coordinator@bloodbank.test','Demo Donor Coordinator','ACTIVE',UTC_TIMESTAMP(3)),
@@ -38,8 +40,8 @@ ON DUPLICATE KEY UPDATE name=VALUES(name),status='ACTIVE';
 
 INSERT INTO organization_memberships(organization_id,user_id,membership_status,joined_at)
 SELECT o.id,u.id,'ACTIVE',UTC_TIMESTAMP(3) FROM organizations o JOIN users u
-WHERE (o.registration_number='DEMO-BB-001' AND u.email IN ('bb.admin@bloodbank.test','bb.staff@bloodbank.test','donor.coordinator@bloodbank.test','medical.officer@bloodbank.test','lab.tech@bloodbank.test','inventory.manager@bloodbank.test','dispatch.staff@bloodbank.test','compliance@bloodbank.test'))
-OR (o.registration_number='DEMO-HOSP-001' AND u.email IN ('hospital.admin@bloodbank.test','hospital.coordinator@bloodbank.test','doctor@bloodbank.test','hospital.staff@bloodbank.test'))
+WHERE (o.registration_number='DEMO-BB-001' AND u.email IN ('bb.admin@bloodbank.test','bb.staff@bloodbank.test','donor.coordinator@bloodbank.test','medical.officer@bloodbank.test','lab.tech@bloodbank.test','inventory.manager@bloodbank.test','dispatch.staff@bloodbank.test','compliance@bloodbank.test','bb.superuser@bloodbank.test'))
+OR (o.registration_number='DEMO-HOSP-001' AND u.email IN ('hospital.admin@bloodbank.test','hospital.coordinator@bloodbank.test','doctor@bloodbank.test','hospital.staff@bloodbank.test','hospital.superuser@bloodbank.test'))
 ON DUPLICATE KEY UPDATE membership_status='ACTIVE',joined_at=COALESCE(joined_at,UTC_TIMESTAMP(3)),ended_at=NULL;
 
 INSERT INTO user_role_assignments(user_id,role_id,organization_id,branch_id,assigned_by_user_id)
@@ -47,6 +49,8 @@ SELECT u.id,r.id,CASE WHEN r.scope_type='PLATFORM' THEN NULL ELSE o.id END,
 CASE WHEN r.scope_type='PLATFORM' OR o.registration_number='DEMO-HOSP-001' THEN NULL ELSE b.id END,p.id
 FROM (
 SELECT 'platform.admin@bloodbank.test' email,'PLATFORM_SUPER_ADMIN' rc,'DEMO-BB-001' oc UNION ALL
+SELECT 'bb.superuser@bloodbank.test','BLOOD_BANK_SUPER_USER','DEMO-BB-001' UNION ALL
+SELECT 'hospital.superuser@bloodbank.test','HOSPITAL_SUPER_USER','DEMO-HOSP-001' UNION ALL
 SELECT 'bb.admin@bloodbank.test','BLOOD_BANK_ADMIN','DEMO-BB-001' UNION ALL
 SELECT 'bb.staff@bloodbank.test','BLOOD_BANK_STAFF','DEMO-BB-001' UNION ALL
 SELECT 'donor.coordinator@bloodbank.test','DONOR_COORDINATOR','DEMO-BB-001' UNION ALL
