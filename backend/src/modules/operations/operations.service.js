@@ -398,6 +398,7 @@ async function prepareIssue(orgId,branchId,actorId,input) {
   if(reservations.length!==input.reservationPublicIds.length || reservations.some(x=>x.status!=='ACTIVE')) throw new HttpError(409,'RESERVATION_NOT_ACTIVE','Every selected reservation must be active and belong to this request.');
   const [issue]=await c.execute("INSERT INTO blood_issues (public_id,issue_number,blood_request_id,organization_id,branch_id,status,prepared_by_user_id,prepared_at,authorization_mode) VALUES (UUID(),CONCAT('ISS-',DATE_FORMAT(UTC_TIMESTAMP(3),'%Y%m%d%H%i%s'),'-',UPPER(SUBSTRING(REPLACE(UUID(),'-',''),1,8))),?,(SELECT id FROM organizations WHERE public_id=?),(SELECT id FROM blood_bank_branches WHERE public_id=?),'PREPARED',?,UTC_TIMESTAMP(3),NULL)",[req.id,orgId,branchId,actorId]);
   for(const r of reservations) await c.execute("INSERT INTO issue_lines (blood_issue_id,blood_request_id,request_item_id,component_id,reservation_id,status) VALUES (?,?,?,?,?,'ALLOCATED')",[issue.insertId,req.id,r.request_item_id,r.component_id,r.id]);
+  await c.execute("INSERT INTO audit_logs (public_id,actor_user_id,organization_id,action_code,resource_type,resource_public_id,result,metadata) VALUES (UUID(),?,(SELECT id FROM organizations WHERE public_id=?),'ISSUE_PREPARED','BLOOD_ISSUE',(SELECT public_id FROM blood_issues WHERE id=?),'SUCCESS',JSON_OBJECT('lineCount',?,'authorizationMode',NULL))",[actorId,orgId,issue.insertId,reservations.length]);
   const [created]=await c.execute("SELECT public_id FROM blood_issues WHERE id=?",[issue.insertId]);
   return {publicId:created[0].public_id,status:'PREPARED',lineCount:reservations.length};
  });
@@ -461,6 +462,7 @@ async function createDispatch(orgId,branchId,actorId,input) {
   if(existing[0])throw new HttpError(409,'DISPATCH_ALREADY_EXISTS','An active dispatch already exists for this issue.');
   if(issues[0].status!=='ISSUED')throw new HttpError(409,'ISSUE_NOT_ISSUED','Only an issued order can be dispatched.');
   const [r]=await c.execute("INSERT INTO dispatches (public_id,blood_issue_id,dispatch_number,carrier_reference,dispatched_by_user_id,status,prepared_by_user_id,prepared_at) VALUES (UUID(),?,CONCAT('DSP-',DATE_FORMAT(UTC_TIMESTAMP(3),'%Y%m%d%H%i%s'),'-',UPPER(SUBSTRING(REPLACE(UUID(),'-',''),1,8))),?,NULL,'PREPARED',?,UTC_TIMESTAMP(3))",[issues[0].id,input.carrierReference||null,actorId]);
+  await c.execute("INSERT INTO audit_logs (public_id,actor_user_id,organization_id,action_code,resource_type,resource_public_id,result,metadata) VALUES (UUID(),?,(SELECT id FROM organizations WHERE public_id=?),'DISPATCH_PREPARED','DISPATCH',(SELECT public_id FROM dispatches WHERE id=?),'SUCCESS',JSON_OBJECT('issuePublicId',?))",[actorId,orgId,r.insertId,input.issuePublicId]);
   const [rows]=await c.execute("SELECT public_id AS publicId,dispatch_number AS dispatchNumber,status FROM dispatches WHERE id=?",[r.insertId]);return rows[0];
  });
 }
@@ -471,6 +473,7 @@ async function updateDispatch(orgId,branchId,publicId,actorId,input) {
   if(input.status==='DISPATCHED' && d.status==='PREPARED') await c.execute("UPDATE dispatches SET status='DISPATCHED',dispatched_by_user_id=?,dispatched_at=UTC_TIMESTAMP(3) WHERE id=?",[actorId,d.id]);
   else if(input.status==='IN_TRANSIT' && d.status==='DISPATCHED') await c.execute("UPDATE dispatches SET status='IN_TRANSIT' WHERE id=?",[d.id]);
   else throw new HttpError(409,'INVALID_DISPATCH_TRANSITION','The requested dispatch transition is not allowed.');
+  await c.execute("INSERT INTO audit_logs (public_id,actor_user_id,organization_id,action_code,resource_type,resource_public_id,result,metadata) VALUES (UUID(),?,(SELECT id FROM organizations WHERE public_id=?),'DISPATCH_STATUS_UPDATED','DISPATCH',?,'SUCCESS',JSON_OBJECT('status',?))",[actorId,orgId,publicId,input.status]);
   return {publicId,status:input.status,actorId};
  });
 }
