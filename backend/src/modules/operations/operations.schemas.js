@@ -27,7 +27,7 @@ const sample = z.object({unitPublicId:uuid,sampleCode:z.string().trim().min(1).m
 const testRun = z.object({testCode:z.string().min(1).max(50),runReference:z.string().min(1).max(80),resultCode:z.string().min(1).max(40),resultSummary:z.string().max(500).optional(),instrumentReference:z.string().max(100).optional()});
 const testReview = z.object({accepted:z.boolean(),notes:z.string().max(1000).optional()});
 const catalogueEntry = z.object({
- testCode:z.string().trim().regex(/^[A-Z0-9_\-]{2,50}$/),
+ testCode:z.string().trim().regex(/^[A-Z0-9_-]{2,50}$/),
  name:z.string().trim().min(3).max(120),
  description:z.string().trim().max(1000).optional(),
  isRequired:z.boolean().default(false),
