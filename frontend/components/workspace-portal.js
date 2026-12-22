@@ -1,5 +1,6 @@
 'use client';
 import {useCallback,useEffect,useState} from 'react';
+import {useRouter} from 'next/navigation';
 import {useAuth} from './auth-provider';
 const API=process.env.NEXT_PUBLIC_API_BASE_URL||'http://localhost:4000/api/v1';
 async function call(path,ctx={},method='GET',body){
@@ -9,10 +10,12 @@ async function call(path,ctx={},method='GET',body){
 function SelectField({label,children}){return <label className="field"><span>{label}</span>{children}</label>}
 function DataTable({rows,cols}){return rows.length?<div className="table-wrap"><table><thead><tr>{cols.map(c=><th key={c.k}>{c.t}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={r.publicId||r.requestNumber||r.componentCode||i}>{cols.map(c=><td key={c.k}>{c.render?c.render(r):String(r[c.k]??'—')}</td>)}</tr>)}</tbody></table></div>:<div className="empty-state">No records are available for this selection.</div>}
 export default function WorkspacePortal({type}){
- const {token,user,loading,signOut}=useAuth();const orgs=user?.organizations||[];
+ const {token,user,loading,signOut}=useAuth();const router=useRouter();const orgs=user?.organizations||[];
  const eligible=orgs.filter(o=>type==='hospital'?o.organizationType==='HOSPITAL':type==='blood-bank'?o.organizationType==='BLOOD_BANK':true);
  const [org,setOrg]=useState(''),[branch,setBranch]=useState(''),[branches,setBranches]=useState([]),[tab,setTab]=useState(type==='platform'?'organizations':type==='hospital'?'overview':'appointments');
  const [rows,setRows]=useState([]),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[status,setStatus]=useState('');
+ const hasWorkspaceAccess=type==='platform'?!!user?.platformRoles?.length:eligible.length>0;
+ useEffect(()=>{if(!loading&&token&&user&&!hasWorkspaceAccess){const fallback=user.platformRoles?.length?'/owner':orgs.some(o=>o.organizationType==='BLOOD_BANK')?'/blood_bank':orgs.some(o=>o.organizationType==='HOSPITAL')?'/hospital':'/donor';router.replace(fallback);}},[loading,token,user,hasWorkspaceAccess,router]);
  const selected=eligible.find(o=>o.publicId===org)||eligible[0];const branchList=branches.filter(b=>!selected||(b.organizationPublicId===selected.publicId&&(selected.organizationWide||!selected.branches?.length||selected.branches.some(x=>x.publicId===b.branchPublicId))));const selectedBranch=branchList.find(b=>b.branchPublicId===branch)||branchList[0];
  const ctx={token,org:selected?.publicId,branch:selectedBranch?.branchPublicId};
  const tabs=type==='blood-bank'?[['appointments','Appointments'],['requests','Blood requests'],['inventory','Inventory'],['laboratory','Laboratory'],['components','Components'],['issues','Issues & dispatch']]:type==='hospital'?[['overview','Overview'],['requests','Blood requests'],['departments','Departments'],['integrations','ERP / HIS']]:[['organizations','Organizations']];
