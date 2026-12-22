@@ -83,6 +83,20 @@ async function reviewAllocation(publicId,itemPublicId,orgId,branchId,actorId,inp
     return {requestPublicId:publicId,requestItemPublicId:itemPublicId,decision:input.decision,policyVersion:input.policyVersion};
   });
 }
+async function reviewAllocationDemo(publicId,itemPublicId,orgId,branchId,actorId,input) {
+  if(!env.demoSuperUserMode) throw new HttpError(403,'DEMO_ALLOCATION_DISABLED','Demo allocation review is available only in Demo Super User mode.');
+  return tx(async c=>{
+    const [rows]=await c.execute("SELECT r.id AS requestId,r.status,i.id AS itemId FROM blood_requests r JOIN blood_request_items i ON i.blood_request_id=r.id WHERE r.public_id=? AND i.public_id=? AND r.fulfilling_organization_id=(SELECT id FROM organizations WHERE public_id=?) AND r.fulfilling_branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) FOR UPDATE",[publicId,itemPublicId,orgId,branchId]);
+    if(!rows[0]) throw notFound('REQUEST_ITEM_NOT_FOUND','Request item not found in this branch.');
+    if(!['APPROVED','PARTIALLY_FULFILLED'].includes(rows[0].status)) throw new HttpError(409,'REQUEST_NOT_APPROVED','The request must be operationally approved before demo allocation review.');
+    if(input.decision!=='APPROVE') throw new HttpError(422,'DEMO_ALLOCATION_APPROVAL_ONLY','Demo reservation workflow records approval only; reject or hold the request through operational review.');
+    const [roles]=await c.execute("SELECT 1 FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE ura.user_id=? AND ura.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND ura.revoked_at IS NULL AND r.is_active=TRUE AND r.code='BLOOD_BANK_SUPER_USER' AND (ura.branch_id IS NULL OR ura.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?)) LIMIT 1",[actorId,orgId,branchId]);
+    if(!roles[0]) throw new HttpError(403,'DEMO_SUPER_USER_REQUIRED','Only the scoped Blood Bank Super User can record demo allocation review.');
+    await c.execute("INSERT INTO request_reviews (blood_request_id,request_item_id,review_type,decision,reviewed_by_user_id,reviewed_at,notes,policy_version) VALUES (?,?,'DEMO_ALLOCATION',?, ?,UTC_TIMESTAMP(3),?,?)",[rows[0].requestId,rows[0].itemId,'APPROVE',actorId,input.notes||null,input.policyVersion]);
+    await c.execute("INSERT INTO audit_logs (public_id,actor_user_id,organization_id,action_code,resource_type,resource_public_id,result,metadata) VALUES (UUID(),?,(SELECT id FROM organizations WHERE public_id=?),'REQUEST_DEMO_ALLOCATION_REVIEWED','BLOOD_REQUEST_ITEM',?,'SUCCESS',JSON_OBJECT('reviewType','DEMO_ALLOCATION','decision','APPROVE','policyVersion',?))",[actorId,orgId,itemPublicId,input.policyVersion]);
+    return {requestPublicId:publicId,requestItemPublicId:itemPublicId,decision:'APPROVE',reviewType:'DEMO_ALLOCATION',policyVersion:input.policyVersion,clinicalAuthorization:false};
+  });
+}
 async function assignRequest(publicId, orgId, branchId, actorId, input) {
   return tx(async c => {
     const [rows] = await c.execute("SELECT id,status FROM blood_requests WHERE public_id=? AND fulfilling_organization_id=(SELECT id FROM organizations WHERE public_id=?) AND fulfilling_branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) FOR UPDATE",[publicId,orgId,branchId]);
@@ -104,8 +118,11 @@ async function reserveComponent(orgId, branchId, actorId, input) {
     const item=items[0]; if(!item) throw notFound('REQUEST_ITEM_NOT_FOUND','Request item not found in this branch.');
     if(item.requestStatus!=='APPROVED' && item.requestStatus!=='PARTIALLY_FULFILLED') throw new HttpError(409,'REQUEST_NOT_APPROVED','Only an approved request can be reserved.');
     if(!['PENDING','APPROVED','PARTIALLY_FULFILLED'].includes(item.status)) throw new HttpError(409,'REQUEST_ITEM_NOT_OPEN','This request item is not open for allocation.');
-    const [clinicalReviews]=await c.execute("SELECT decision,policy_version AS policyVersion FROM request_reviews WHERE request_item_id=? AND review_type='CLINICAL_ALLOCATION' ORDER BY reviewed_at DESC,id DESC LIMIT 1 FOR UPDATE",[item.id]);
-    if(!clinicalReviews[0] || clinicalReviews[0].decision!=='APPROVE' || !clinicalReviews[0].policyVersion) throw new HttpError(409,'CLINICAL_ALLOCATION_REVIEW_REQUIRED','A qualified authorized reviewer must approve this request item under a recorded policy version before a component can be reserved.');
+    const [reviews]=await c.execute("SELECT review_type AS reviewType,decision,policy_version AS policyVersion FROM request_reviews WHERE request_item_id=? AND review_type IN ('CLINICAL_ALLOCATION','DEMO_ALLOCATION') ORDER BY reviewed_at DESC,id DESC LIMIT 1 FOR UPDATE",[item.id]);
+    const allocationReview=reviews[0];
+    if(!allocationReview || allocationReview.decision!=='APPROVE' || !allocationReview.policyVersion) throw new HttpError(409,'ALLOCATION_REVIEW_REQUIRED','A qualified clinical allocation review, or an explicitly demo-only allocation review in Demo Super User mode, is required before reservation.');
+    if(allocationReview.reviewType==='DEMO_ALLOCATION' && !env.demoSuperUserMode) throw new HttpError(409,'DEMO_ALLOCATION_NOT_CLINICAL','A demo allocation review cannot authorize clinical reservation.');
+
     const [reservedCount] = await c.execute("SELECT COUNT(*) AS total FROM stock_reservations WHERE request_item_id=? AND status IN ('ACTIVE','CONSUMED')",[item.id]);
     if(Number(reservedCount[0].total)>=Number(item.requested_units)) throw new HttpError(409,'REQUEST_ITEM_ALREADY_ALLOCATED','The requested number of units is already reserved or issued.');
     const [components] = await c.execute(
@@ -114,6 +131,7 @@ async function reserveComponent(orgId, branchId, actorId, input) {
     const component=components[0]; if(!component) throw notFound('COMPONENT_NOT_FOUND','Component not found in this branch.');
     if(component.status!=='RELEASED' || (component.expires_at && new Date(component.expires_at)<=new Date())) throw new HttpError(409,'COMPONENT_NOT_AVAILABLE','Only unexpired, released components can be reserved.');
     if(component.releaseMode==='DEMO' && !env.demoSuperUserMode) throw new HttpError(409,'DEMO_RELEASE_NOT_CLINICAL','A component released in Demo Super User mode cannot be reserved outside the demo environment.');
+    if(allocationReview.reviewType==='DEMO_ALLOCATION' && component.releaseMode!=='DEMO') throw new HttpError(409,'DEMO_ALLOCATION_REQUIRES_DEMO_STOCK','A demo allocation review can reserve only a component explicitly released in Demo Super User mode.');
     if(component.component_type_code!==item.component_type_code || (item.blood_group && component.blood_group!==item.blood_group)) throw new HttpError(409,'COMPONENT_REQUEST_MISMATCH','The selected component does not exactly match the requested component type and declared blood group. This check is not a clinical compatibility determination.');
     if(!component.storage_location_id) throw new HttpError(409,'COMPONENT_NOT_STORED','Put the component into an active inventory location before reserving it.');
     const [active] = await c.execute("SELECT id FROM stock_reservations WHERE component_id=? AND status='ACTIVE' FOR UPDATE",[component.id]);
@@ -480,4 +498,4 @@ async function assignFulfilment(publicId,branchId,orgId,actorId) {
 async function listComponentTests(orgId,branchId,publicId) {
  const [rows]=await pool.execute("SELECT tr.public_id AS publicId,tr.test_code AS testCode,tr.result_code AS resultCode,tr.result_details AS details,tr.performed_at AS performedAt,tr.performed_by_user_id AS performedBy,tr.reviewed_by_user_id AS reviewedBy,reviewer.full_name AS reviewedByName,tr.reviewed_at AS reviewedAt,tr.review_decision AS reviewDecision,tr.review_mode AS reviewMode,tr.reviewed_by_role_code AS reviewedByRoleCode,tr.protocol_version AS protocolVersion FROM component_test_results tr JOIN components c ON c.id=tr.component_id LEFT JOIN users reviewer ON reviewer.id=tr.reviewed_by_user_id WHERE c.public_id=? AND c.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND c.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) ORDER BY tr.performed_at",[publicId,orgId,branchId]);return rows;
 }
-module.exports = { createRequest,listOwnRequests,listHospitalRequests,listUnassignedRequests,listRequestQueue,getRequestItems,assignRequest,reviewAllocation,assignFulfilment,reserveComponent,listInventory,listInventoryLocations,createLocation,moveComponent,listSamples,listEligibleLabUnits,listSampleTests,createSample,listTestCatalog,listCatalogueEntries,createCatalogueEntry,updateCatalogueEntry,submitCatalogueEntry,approveCatalogueEntry,retireCatalogueEntry,recordTest,reviewTest,listComponents,listComponentTests,listComponentProcessableUnits,createComponent,verifyComponentBloodGroupDemo,recordComponentTest,reviewComponentTest,releaseComponent,listIssues,prepareIssue,authorizeIssue,recordIssue,createDispatch,updateDispatch,confirmDelivery };
+module.exports = { createRequest,listOwnRequests,listHospitalRequests,listUnassignedRequests,listRequestQueue,getRequestItems,assignRequest,reviewAllocation,reviewAllocationDemo,assignFulfilment,reserveComponent,listInventory,listInventoryLocations,createLocation,moveComponent,listSamples,listEligibleLabUnits,listSampleTests,createSample,listTestCatalog,listCatalogueEntries,createCatalogueEntry,updateCatalogueEntry,submitCatalogueEntry,approveCatalogueEntry,retireCatalogueEntry,recordTest,reviewTest,listComponents,listComponentTests,listComponentProcessableUnits,createComponent,verifyComponentBloodGroupDemo,recordComponentTest,reviewComponentTest,releaseComponent,listIssues,prepareIssue,authorizeIssue,recordIssue,createDispatch,updateDispatch,confirmDelivery };
