@@ -46,7 +46,7 @@ export default function WorkspacePortal({type}){
  :tab==='requests'?<DataTable rows={rows} cols={[{k:'requestNumber',t:'Request'},{k:'channel',t:'Channel'},{k:'urgency',t:'Urgency'},{k:'status',t:'Status'},{k:'itemCount',t:'Items'}]}/>
  :tab==='inventory'?<DataTable rows={rows} cols={[{k:'componentCode',t:'Component'},{k:'componentTypeCode',t:'Type'},{k:'bloodGroup',t:'Blood group'},{k:'status',t:'Status'},{k:'expiresAt',t:'Expiry'}]}/>
  :tab==='laboratory'?<LaboratoryWorkspace ctx={ctx} onError={setError} onNotice={setNotice} onRefresh={load}/>
- :tab==='components'?<DataTable rows={rows} cols={[{k:'componentCode',t:'Component'},{k:'componentTypeCode',t:'Type'},{k:'status',t:'Status'},{k:'expiresAt',t:'Expiry'}]}/>
+ :tab==='components'?<ComponentWorkspace ctx={ctx} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :<DataTable rows={rows} cols={[{k:'issueCode',t:'Issue'},{k:'status',t:'Status'},{k:'createdAt',t:'Created'}]}/>}</div></>}
  {type==='hospital'&&<><div className="welcome-card"><div><p className="eyebrow">HOSPITAL SERVICES</p><h2>{selected?.name||'Your hospital'}</h2><p>Manage hospital requests and delivery tracking.</p></div><div className="welcome-symbol">✚</div></div>{tab==='overview'&&<div className="metric-grid"><div className="metric-card"><span>Requests</span><strong>{rows.length}</strong><small>Hospital requests</small></div><div className="metric-card"><span>Roles</span><strong>{selected?.roles?.join(', ')||'—'}</strong><small>Authorized roles</small></div><div className="metric-card"><span>Workspace</span><strong>Hospital</strong><small>Organization scoped</small></div></div>}
  {tab==='overview'&&<div className="panel"><h2>Recent requests</h2><DataTable rows={rows} cols={[{k:'requestNumber',t:'Request'},{k:'urgency',t:'Urgency'},{k:'status',t:'Status'},{k:'fulfillingBloodBank',t:'Blood bank'},{k:'requestedAt',t:'Submitted',render:r=>new Date(r.requestedAt).toLocaleString()}]}/></div>}
@@ -212,6 +212,129 @@ function LaboratoryWorkspace({ctx,onError,onNotice,onRefresh}){
    </article>)}
   </section>
   </>}
+ </div>;
+}
+
+
+function ComponentWorkspace({ctx,onError,onNotice,onRefresh}){
+ const [components,setComponents]=useState([]);
+ const [units,setUnits]=useState([]);
+ const [catalog,setCatalog]=useState([]);
+ const [tests,setTests]=useState({});
+ const [selected,setSelected]=useState('');
+ const [unitPublicId,setUnitPublicId]=useState('');
+ const [componentCode,setComponentCode]=useState('');
+ const [componentTypeCode,setComponentTypeCode]=useState('RED_CELLS');
+ const [volumeMl,setVolumeMl]=useState('450');
+ const [expiresAt,setExpiresAt]=useState('');
+ const [testCode,setTestCode]=useState('');
+ const [resultCode,setResultCode]=useState('');
+ const [protocolVersion,setProtocolVersion]=useState('');
+ const [releaseReason,setReleaseReason]=useState('');
+ const [releaseProtocol,setReleaseProtocol]=useState('');
+ const [busy,setBusy]=useState(false);
+ const canReadLab=ctx.permissions.includes('laboratory.sample.manage');
+ const canProcess=ctx.permissions.includes('component.process');
+ const canRecord=ctx.permissions.includes('laboratory.result.record');
+ const canReview=ctx.permissions.includes('laboratory.result.review');
+ const canRelease=ctx.permissions.includes('component.release.authorize');
+ const reload=useCallback(async()=>{
+  if(!ctx.org||!ctx.branch)return;
+  setBusy(true);onError('');
+  try{
+   const [c,u,t]=await Promise.all([
+    ctx.permissions.includes('inventory.read_scoped')?call('/operations/components',ctx):Promise.resolve([]),
+    canReadLab?call('/operations/laboratory/eligible-units',ctx):Promise.resolve([]),
+    canReadLab?call('/operations/laboratory/test-catalog',ctx):Promise.resolve([])
+   ]);
+   const list=Array.isArray(c)?c:[],eligible=Array.isArray(u)?u:[],catalogue=Array.isArray(t)?t:[];
+   setComponents(list);setUnits(eligible);setCatalog(catalogue);
+   if(!selected&&list.length)setSelected(list[0].publicId);
+   const detail=await Promise.all(list.map(async x=>[x.publicId,canReadLab?await call('/operations/components/'+x.publicId+'/tests',ctx):[]]));
+   setTests(Object.fromEntries(detail));
+  }catch(e){onError(e.message);}finally{setBusy(false);}
+ },[ctx.token,ctx.org,ctx.branch,ctx.permissions.join('|'),canReadLab,selected]);
+ useEffect(()=>{reload();},[reload]);
+ async function processUnit(e){
+  e.preventDefault();setBusy(true);onError('');
+  try{
+   const body={unitPublicId,componentCode:componentCode.trim(),componentTypeCode,volumeMl:volumeMl?Number(volumeMl):undefined,expiresAt:expiresAt?new Date(expiresAt).toISOString():undefined};
+   const result=await call('/operations/components/process',ctx,'POST',body);
+   setUnitPublicId('');setComponentCode('');setExpiresAt('');
+   onNotice('Component created in QUARANTINED status: '+result.componentCode+'. Complete component-level testing and independent review before release.');
+   setSelected(result.publicId);await reload();await onRefresh();
+  }catch(e){onError(e.message);}finally{setBusy(false);}
+ }
+ async function recordTest(e){
+  e.preventDefault();if(!selected)return;setBusy(true);onError('');
+  try{
+   await call('/operations/components/'+selected+'/tests',ctx,'POST',{testCode,resultCode,protocolVersion:protocolVersion||undefined});
+   setTestCode('');setResultCode('');setProtocolVersion('');
+   onNotice('Component test recorded and submitted for independent review.');await reload();
+  }catch(e){onError(e.message);}finally{setBusy(false);}
+ }
+ async function reviewTest(resultPublicId,accepted){
+  setBusy(true);onError('');
+  try{await call('/operations/components/'+selected+'/tests/'+resultPublicId+'/review',ctx,'POST',{accepted});onNotice(accepted?'Component test accepted.':'Component test rejected.');await reload();}
+  catch(e){onError(e.message);}finally{setBusy(false);}
+ }
+ async function release(e){
+  e.preventDefault();if(!selected)return;setBusy(true);onError('');
+  try{
+   await call('/operations/components/release',ctx,'POST',{componentPublicId:selected,reason:releaseReason.trim(),protocolVersion:releaseProtocol.trim()});
+   setReleaseReason('');setReleaseProtocol('');
+   onNotice('Component release decision recorded. The released component can proceed to inventory after it is placed in an active storage location.');
+   await reload();await onRefresh();
+  }catch(e){onError(e.message);}finally{setBusy(false);}
+ }
+ const current=components.find(x=>x.publicId===selected);
+ const currentTests=tests[selected]||[];
+ return <div className="component-workspace">
+  <section className="panel">
+   <div className="panel-heading"><div><h3>Component processing queue</h3><p className="muted">Only collected units with completed, independently reviewed REAL laboratory tests can be processed. Newly created components remain quarantined.</p></div><button className="secondary-button" onClick={reload} disabled={busy}>Refresh</button></div>
+   <div className="metric-grid">
+    <div className="metric-card"><span>Components</span><strong>{components.length}</strong><small>In this branch</small></div>
+    <div className="metric-card"><span>Quarantined</span><strong>{components.filter(x=>x.status==='QUARANTINED').length}</strong><small>Awaiting component release</small></div>
+    <div className="metric-card"><span>Released</span><strong>{components.filter(x=>x.status==='RELEASED').length}</strong><small>Eligible for inventory workflow</small></div>
+   </div>
+   {canProcess&&<form className="profile-grid" onSubmit={processUnit}>
+    <h4 style={{gridColumn:'1/-1'}}>Create component from a cleared collected unit</h4>
+    {!canReadLab&&<p className="muted" style={{gridColumn:'1/-1'}}>Laboratory sample access is also required to select and verify eligible collected units.</p>}
+    <label className="field"><span>Cleared collected unit</span><select required value={unitPublicId} onChange={e=>setUnitPublicId(e.target.value)} disabled={!canReadLab}><option value="">Select a laboratory-cleared unit</option>{units.map(u=><option key={u.publicId} value={u.publicId}>{u.unitCode} · {u.donorName||'Donor'} · {u.status}</option>)}</select></label>
+    <label className="field"><span>Component code</span><input required minLength="3" maxLength="80" value={componentCode} onChange={e=>setComponentCode(e.target.value)} placeholder="Unique physical component label"/></label>
+    <label className="field"><span>Component type</span><select value={componentTypeCode} onChange={e=>setComponentTypeCode(e.target.value)}><option value="RED_CELLS">Red cells</option><option value="PLATELETS">Platelets</option><option value="PLASMA">Plasma</option><option value="WHOLE_BLOOD">Whole blood</option></select></label>
+    <label className="field"><span>Volume (mL, optional)</span><input type="number" min="1" max="10000" value={volumeMl} onChange={e=>setVolumeMl(e.target.value)}/></label>
+    <label className="field"><span>Expiry date/time (optional)</span><input type="datetime-local" value={expiresAt} onChange={e=>setExpiresAt(e.target.value)}/></label>
+    <div className="form-actions"><button className="primary-button" disabled={busy||!canReadLab||!unitPublicId||!componentCode.trim()}>{busy?'Processing…':'Create quarantined component'}</button></div>
+    {units.length===0&&canReadLab&&<p className="muted" style={{gridColumn:'1/-1'}}>No eligible units are currently listed. A real sample must be completed and independently reviewed before processing.</p>}
+   </form>}
+  </section>
+  <section className="panel">
+   <div className="panel-heading"><div><h3>Components</h3><p className="muted">Select a component to inspect test results and permitted actions.</p></div><span className="count-pill">{components.length} records</span></div>
+   {components.length===0?<div className="empty-state">No components have been processed for this branch.</div>:<div className="table-wrap"><table><thead><tr><th>Component</th><th>Type</th><th>Blood group</th><th>Status</th><th>Expiry</th><th>Details</th></tr></thead><tbody>{components.map(c=><tr key={c.publicId}><td><b>{c.componentCode}</b></td><td>{c.componentTypeCode}</td><td>{c.bloodGroup||'Not verified'}</td><td>{c.status}</td><td>{c.expiresAt?new Date(c.expiresAt).toLocaleString():'—'}</td><td><button className="secondary-button" type="button" onClick={()=>setSelected(c.publicId)}>{selected===c.publicId?'Selected':'View workflow'}</button></td></tr>)}</tbody></table></div>}
+  </section>
+  {current&&<section className="panel">
+   <div className="panel-heading"><div><p className="eyebrow">COMPONENT WORKFLOW</p><h3>{current.componentCode}</h3><p className="muted">{current.componentTypeCode} · {current.bloodGroup||'Blood group not verified'} · {current.status}</p></div></div>
+   <h4>Component-level test results</h4>
+   {currentTests.length===0?<p className="muted">No component tests recorded.</p>:<div className="table-wrap"><table><thead><tr><th>Test</th><th>Result</th><th>Protocol</th><th>Review</th><th>Action</th></tr></thead><tbody>{currentTests.map(t=><tr key={t.publicId}><td>{t.testCode}</td><td>{t.resultCode}</td><td>{t.protocolVersion}</td><td>{t.reviewedBy?(t.reviewDecision==='ACCEPT'?'ACCEPTED':'REJECTED'):'AWAITING REVIEW'}</td><td>{!t.reviewedBy&&canReview?<div className="form-actions"><button type="button" className="primary-button" disabled={busy} onClick={()=>reviewTest(t.publicId,true)}>Accept</button><button type="button" className="secondary-button" disabled={busy} onClick={()=>reviewTest(t.publicId,false)}>Reject</button></div>:t.reviewedBy?'Reviewed':'—'}</td></tr>)}</tbody></table></div>}
+   {canRecord&&current.status==='QUARANTINED'&&<form className="profile-grid" onSubmit={recordTest}>
+    <h4 style={{gridColumn:'1/-1'}}>Record component test</h4>
+    <label className="field"><span>Approved active test</span><select required value={testCode} onChange={e=>setTestCode(e.target.value)}><option value="">Select test</option>{catalog.map(t=><option key={t.testCode} value={t.testCode}>{t.testCode} · {t.name}</option>)}</select></label>
+    <label className="field"><span>Result code (per approved SOP)</span><input required maxLength="40" value={resultCode} onChange={e=>setResultCode(e.target.value)}/></label>
+    <label className="field"><span>Protocol version (optional)</span><input maxLength="40" value={protocolVersion} onChange={e=>setProtocolVersion(e.target.value)} placeholder="Defaults to catalogue version"/></label>
+    <div className="form-actions"><button className="primary-button" disabled={busy||!testCode||!resultCode.trim()}>Record component test</button></div>
+    <p className="muted" style={{gridColumn:'1/-1'}}>The result must be independently reviewed. The person who records it cannot review it.</p>
+   </form>}
+   {canRelease&&current.status==='QUARANTINED'&&<form className="profile-grid" onSubmit={release}>
+    <h4 style={{gridColumn:'1/-1'}}>Release authorization</h4>
+    <label className="field"><span>Release protocol version</span><input required maxLength="40" value={releaseProtocol} onChange={e=>setReleaseProtocol(e.target.value)} placeholder="Approved release policy version"/></label>
+    <label className="field"><span>Decision reason / reference</span><input required maxLength="500" value={releaseReason} onChange={e=>setReleaseReason(e.target.value)} placeholder="Documented authorization reference"/></label>
+    <div className="form-actions"><button className="primary-button" disabled={busy||!releaseProtocol.trim()||!releaseReason.trim()}>Authorize release</button></div>
+    <p className="muted" style={{gridColumn:'1/-1'}}>Release is blocked until every active required component test has an accepted independent review under this protocol. The releaser must be independent of all component test performers and reviewers.</p>
+   </form>}
+  </section>}
+  {!canProcess&&!canRecord&&!canReview&&!canRelease&&<p className="muted">Your assigned role does not include component processing, testing, review or release permissions.</p>}
+  <div className="notice-card"><b>Clinical and inventory safeguards</b><p>BloodLink does not determine component suitability. Use approved local SOPs and authorized clinical decisions. A released component must still be placed in an active storage location before it can be reserved for a request.</p></div>
  </div>;
 }
 
