@@ -171,16 +171,84 @@ async function createSample(orgId, branchId, actorId, input) {
     const [rows] = await c.execute("SELECT public_id AS publicId,sample_code AS sampleCode,status FROM lab_samples WHERE id=?",[r.insertId]); return rows[0];
   });
 }
-async function listTestCatalog() {
-  const [rows] = await pool.execute("SELECT id,test_code AS testCode,name,description,is_required AS isRequired,active_from AS activeFrom,active_to AS activeTo,protocol_version AS protocolVersion FROM lab_test_catalog WHERE status='ACTIVE' AND active_from<=CURRENT_DATE() AND (active_to IS NULL OR active_to>=CURRENT_DATE()) ORDER BY test_code");
+const simulatedCatalogueEnabled = () => ['development','test'].includes(process.env.APP_ENV) && process.env.DB_SEED_SIMULATED_LAB_CATALOGUE === 'true';
+async function listTestCatalog(orgId) {
+  const [rows] = await pool.execute(
+    "SELECT test_code AS testCode,name,description,is_required AS isRequired,active_from AS activeFrom,active_to AS activeTo,protocol_version AS protocolVersion,catalogue_kind AS catalogueKind FROM lab_test_catalog WHERE status='ACTIVE' AND active_from<=CURRENT_DATE() AND (active_to IS NULL OR active_to>=CURRENT_DATE()) AND ((catalogue_kind='REAL' AND organization_id=(SELECT id FROM organizations WHERE public_id=?)) OR (catalogue_kind='SIMULATED' AND organization_id IS NULL AND ?=TRUE)) ORDER BY catalogue_kind,test_code",
+    [orgId,simulatedCatalogueEnabled()]
+  );
   return rows;
+}
+async function listCatalogueEntries(orgId) {
+  const [rows] = await pool.execute(
+    "SELECT c.test_code AS testCode,c.name,c.description,c.is_required AS isRequired,c.active_from AS activeFrom,c.active_to AS activeTo,c.protocol_version AS protocolVersion,c.status,c.catalogue_kind AS catalogueKind,c.submitted_at AS submittedAt,c.approved_at AS approvedAt,c.approval_reference AS approvalReference,creator.full_name AS createdBy,approver.full_name AS approvedBy FROM lab_test_catalog c JOIN organizations o ON o.id=c.organization_id LEFT JOIN users creator ON creator.id=c.created_by_user_id LEFT JOIN users approver ON approver.id=c.approved_by_user_id WHERE o.public_id=? ORDER BY c.updated_at DESC,c.test_code",
+    [orgId]
+  );
+  return rows;
+}
+async function writeCatalogueAudit(c, catalogId, organizationId, actorId, actionCode, snapshot, approvalReference=null) {
+  await c.execute("INSERT INTO lab_test_catalog_audit (lab_test_catalog_id,organization_id,actor_user_id,action_code,approval_reference,change_snapshot) VALUES (?,?,?,?,?,?)",
+    [catalogId,organizationId,actorId,actionCode,approvalReference,JSON.stringify(snapshot)]);
+}
+async function createCatalogueEntry(orgId,actorId,input) {
+  return tx(async c=>{
+    const [org]=await c.execute("SELECT id FROM organizations WHERE public_id=? AND organization_type='BLOOD_BANK' AND status='ACTIVE'",[orgId]);
+    if(!org[0]) throw notFound('BLOOD_BANK_NOT_FOUND','Active blood bank organization not found.');
+    const [r]=await c.execute("INSERT INTO lab_test_catalog (organization_id,test_code,name,description,is_required,active_from,active_to,status,protocol_version,catalogue_kind,created_by_user_id) VALUES (?,?,?,?,?,?,?,'DRAFT',?,'REAL',?)",
+      [org[0].id,input.testCode,input.name,input.description||null,input.isRequired,input.activeFrom,input.activeTo||null,input.protocolVersion,actorId]);
+    const snapshot={testCode:input.testCode,name:input.name,description:input.description||null,isRequired:input.isRequired,activeFrom:input.activeFrom,activeTo:input.activeTo||null,protocolVersion:input.protocolVersion};
+    await writeCatalogueAudit(c,r.insertId,org[0].id,actorId,'CREATED',snapshot);
+    return {testCode:input.testCode,status:'DRAFT',catalogueKind:'REAL'};
+  });
+}
+async function updateCatalogueEntry(orgId,actorId,testCode,input) {
+  return tx(async c=>{
+    const [rows]=await c.execute("SELECT c.id,c.organization_id,c.status FROM lab_test_catalog c JOIN organizations o ON o.id=c.organization_id WHERE o.public_id=? AND c.test_code=? AND c.catalogue_kind='REAL' FOR UPDATE",[orgId,testCode]);
+    const item=rows[0]; if(!item) throw notFound('LAB_CATALOGUE_ENTRY_NOT_FOUND','Catalogue entry not found.');
+    if(item.status!=='DRAFT') throw new HttpError(409,'LAB_CATALOGUE_NOT_EDITABLE','Only draft catalogue entries can be edited.');
+    await c.execute("UPDATE lab_test_catalog SET name=?,description=?,is_required=?,active_from=?,active_to=?,protocol_version=? WHERE id=?",
+      [input.name,input.description||null,input.isRequired,input.activeFrom,input.activeTo||null,input.protocolVersion,item.id]);
+    await writeCatalogueAudit(c,item.id,item.organization_id,actorId,'UPDATED',input);
+    return {testCode,status:'DRAFT'};
+  });
+}
+async function submitCatalogueEntry(orgId,actorId,testCode) {
+  return tx(async c=>{
+    const [rows]=await c.execute("SELECT c.id,c.organization_id,c.status,c.test_code AS testCode,c.name,c.protocol_version AS protocolVersion FROM lab_test_catalog c JOIN organizations o ON o.id=c.organization_id WHERE o.public_id=? AND c.test_code=? AND c.catalogue_kind='REAL' FOR UPDATE",[orgId,testCode]);
+    const item=rows[0]; if(!item) throw notFound('LAB_CATALOGUE_ENTRY_NOT_FOUND','Catalogue entry not found.');
+    if(item.status!=='DRAFT') throw new HttpError(409,'LAB_CATALOGUE_NOT_DRAFT','Only draft entries can be submitted.');
+    await c.execute("UPDATE lab_test_catalog SET status='SUBMITTED',submitted_at=UTC_TIMESTAMP(3) WHERE id=?",[item.id]);
+    await writeCatalogueAudit(c,item.id,item.organization_id,actorId,'SUBMITTED',{testCode:item.testCode,name:item.name,protocolVersion:item.protocolVersion});
+    return {testCode,status:'SUBMITTED'};
+  });
+}
+async function approveCatalogueEntry(orgId,actorId,testCode,input) {
+  return tx(async c=>{
+    const [rows]=await c.execute("SELECT c.id,c.organization_id,c.status,c.created_by_user_id AS creator,c.test_code AS testCode,c.protocol_version AS protocolVersion FROM lab_test_catalog c JOIN organizations o ON o.id=c.organization_id WHERE o.public_id=? AND c.test_code=? AND c.catalogue_kind='REAL' FOR UPDATE",[orgId,testCode]);
+    const item=rows[0]; if(!item) throw notFound('LAB_CATALOGUE_ENTRY_NOT_FOUND','Catalogue entry not found.');
+    if(item.status!=='SUBMITTED') throw new HttpError(409,'LAB_CATALOGUE_NOT_SUBMITTED','Only submitted entries can be approved.');
+    if(Number(item.creator)===Number(actorId)) throw new HttpError(409,'CATALOGUE_SELF_APPROVAL_NOT_ALLOWED','The catalogue author cannot approve their own entry.');
+    await c.execute("UPDATE lab_test_catalog SET status='ACTIVE',approved_by_user_id=?,approved_at=UTC_TIMESTAMP(3),approval_reference=? WHERE id=?",[actorId,input.approvalReference,item.id]);
+    await writeCatalogueAudit(c,item.id,item.organization_id,actorId,'APPROVED',{testCode:item.testCode,protocolVersion:item.protocolVersion},input.approvalReference);
+    return {testCode,status:'ACTIVE',approved:true};
+  });
+}
+async function retireCatalogueEntry(orgId,actorId,testCode) {
+  return tx(async c=>{
+    const [rows]=await c.execute("SELECT c.id,c.organization_id,c.status FROM lab_test_catalog c JOIN organizations o ON o.id=c.organization_id WHERE o.public_id=? AND c.test_code=? AND c.catalogue_kind='REAL' FOR UPDATE",[orgId,testCode]);
+    const item=rows[0]; if(!item) throw notFound('LAB_CATALOGUE_ENTRY_NOT_FOUND','Catalogue entry not found.');
+    if(item.status!=='ACTIVE') throw new HttpError(409,'LAB_CATALOGUE_NOT_ACTIVE','Only active entries can be retired.');
+    await c.execute("UPDATE lab_test_catalog SET status='RETIRED',active_to=LEAST(COALESCE(active_to,CURRENT_DATE()),CURRENT_DATE()) WHERE id=?",[item.id]);
+    await writeCatalogueAudit(c,item.id,item.organization_id,actorId,'RETIRED',{testCode});
+    return {testCode,status:'RETIRED'};
+  });
 }
 async function recordTest(samplePublicId,orgId,branchId,actorId,input) {
   return tx(async c => {
     const [samples] = await c.execute("SELECT s.id,s.status FROM lab_samples s JOIN collected_units u ON u.id=s.collected_unit_id JOIN donations d ON d.id=u.donation_id WHERE s.public_id=? AND d.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND d.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) FOR UPDATE",[samplePublicId,orgId,branchId]);
     if(!samples[0]) throw notFound('LAB_SAMPLE_NOT_FOUND','Laboratory sample not found.');
     if(!['RECEIVED','IN_TESTING'].includes(samples[0].status)) throw new HttpError(409,'LAB_SAMPLE_CLOSED','This sample is not open for test entry.');
-    const [catalog] = await c.execute("SELECT id,protocol_version FROM lab_test_catalog WHERE test_code=? AND status='ACTIVE' AND active_from<=CURRENT_DATE() AND (active_to IS NULL OR active_to>=CURRENT_DATE())",[input.testCode]);
+    const [catalog] = await c.execute("SELECT id,protocol_version FROM lab_test_catalog WHERE test_code=? AND status='ACTIVE' AND active_from<=CURRENT_DATE() AND (active_to IS NULL OR active_to>=CURRENT_DATE()) AND ((catalogue_kind='REAL' AND organization_id=(SELECT id FROM organizations WHERE public_id=?)) OR (catalogue_kind='SIMULATED' AND organization_id IS NULL AND ?=TRUE))",[input.testCode,orgId,simulatedCatalogueEnabled()]);
     if(!catalog[0]) throw notFound('TEST_CATALOG_NOT_ACTIVE','The requested test code is not in the active approved catalogue.');
     const [r] = await c.execute("INSERT INTO lab_test_runs (public_id,lab_sample_id,test_catalog_id,run_reference,performed_at,performed_by_user_id,result_code,result_summary,instrument_reference,status) VALUES (UUID(),?,?,?,UTC_TIMESTAMP(3),?,?,?,?,'COMPLETED')",[samples[0].id,catalog[0].id,input.runReference,actorId,input.resultCode,input.resultSummary||null,input.instrumentReference||null]);
     await c.execute("UPDATE lab_samples SET status='IN_TESTING' WHERE id=?",[samples[0].id]);
@@ -345,4 +413,4 @@ async function assignFulfilment(publicId,branchId,orgId,actorId) {
 async function listComponentTests(orgId,branchId,publicId) {
  const [rows]=await pool.execute("SELECT tr.public_id AS publicId,tr.test_code AS testCode,tr.result_code AS resultCode,tr.result_details AS details,tr.performed_at AS performedAt,tr.performed_by_user_id AS performedBy,tr.reviewed_by_user_id AS reviewedBy,tr.reviewed_at AS reviewedAt,tr.review_decision AS reviewDecision,tr.protocol_version AS protocolVersion FROM component_test_results tr JOIN components c ON c.id=tr.component_id WHERE c.public_id=? AND c.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND c.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) ORDER BY tr.performed_at",[publicId,orgId,branchId]);return rows;
 }
-module.exports = { createRequest,listOwnRequests,listHospitalRequests,listUnassignedRequests,listRequestQueue,getRequestItems,assignRequest,reviewAllocation,assignFulfilment,reserveComponent,listInventory,createLocation,moveComponent,listSamples,listEligibleLabUnits,listSampleTests,createSample,listTestCatalog,recordTest,reviewTest,listComponents,listComponentTests,createComponent,recordComponentTest,reviewComponentTest,releaseComponent,listIssues,prepareIssue,authorizeIssue,recordIssue,createDispatch,updateDispatch,confirmDelivery };
+module.exports = { createRequest,listOwnRequests,listHospitalRequests,listUnassignedRequests,listRequestQueue,getRequestItems,assignRequest,reviewAllocation,assignFulfilment,reserveComponent,listInventory,createLocation,moveComponent,listSamples,listEligibleLabUnits,listSampleTests,createSample,listTestCatalog,listCatalogueEntries,createCatalogueEntry,updateCatalogueEntry,submitCatalogueEntry,approveCatalogueEntry,retireCatalogueEntry,recordTest,reviewTest,listComponents,listComponentTests,createComponent,recordComponentTest,reviewComponentTest,releaseComponent,listIssues,prepareIssue,authorizeIssue,recordIssue,createDispatch,updateDispatch,confirmDelivery };
