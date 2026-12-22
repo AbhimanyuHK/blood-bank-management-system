@@ -41,7 +41,7 @@ export default function WorkspacePortal({type}){
  {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert success">{notice}</div>}
  {type!=='platform'&&<div className="panel"><div className="profile-grid"><SelectField label={type==='hospital'?'Hospital':'Blood bank'}><select value={selected?.publicId||''} onChange={e=>{setOrg(e.target.value);setBranch('');}}><option value="">Select organization</option>{eligible.map(o=><option key={o.publicId} value={o.publicId}>{o.name}</option>)}</select></SelectField>{type==='blood-bank'&&<SelectField label="Branch"><select value={selectedBranch?.branchPublicId||''} onChange={e=>setBranch(e.target.value)}><option value="">Select branch</option>{branchList.map(b=><option key={b.branchPublicId} value={b.branchPublicId}>{b.branchName} · {b.city||''}</option>)}</select></SelectField>}</div>{!eligible.length&&<p className="muted">No active organization membership is linked to this account. Ask your organization administrator to invite you and assign an appropriate role.</p>}</div>}
  {type==='blood-bank'&&<><div className="welcome-card"><div><p className="eyebrow">BLOOD BANK OPERATIONS</p><h2>{selectedBranch?.branchName||'Choose a branch'}</h2><p>Manage donor visits, testing, stock and request fulfilment.</p></div><div className="welcome-symbol">✚</div></div><div className="metric-grid"><div className="metric-card"><span>Current queue</span><strong>{rows.length}</strong><small>Records in this view</small></div><div className="metric-card"><span>Blood bank</span><strong>{selected?.name||'—'}</strong><small>Authorized organization</small></div><div className="metric-card"><span>Branch</span><strong>{selectedBranch?.branchName||'—'}</strong><small>Operating location</small></div></div><div className="panel"><div className="panel-heading"><div><p className="eyebrow">OPERATIONAL QUEUE</p><h2>{tabs.find(x=>x[0]===tab)?.[1]}</h2><p className="muted">Actions use selected records. Internal IDs remain hidden.</p></div><button className="secondary-button" onClick={load} disabled={busy}>Refresh</button></div>
- {tab==='appointments'?<DataTable rows={rows} cols={[{k:'donorName',t:'Donor'},{k:'appointmentStartAt',t:'Appointment',render:r=>new Date(r.appointmentStartAt).toLocaleString()},{k:'status',t:'Status'},{k:'action',t:'Action',render:r=><>{r.status==='PENDING'&&<button className="secondary-button" disabled={busy} onClick={()=>action('/appointments/'+r.publicId+'/status','PATCH',{status:'CONFIRMED'})}>Confirm</button>}{r.status==='CONFIRMED'&&<button className="secondary-button" disabled={busy} onClick={()=>action('/appointments/'+r.publicId+'/status','PATCH',{status:'CHECKED_IN'})}>Check in</button>}</>}]}/>
+ {tab==='appointments'?<DataTable rows={rows} cols={[{k:'donorName',t:'Donor'},{k:'appointmentStartAt',t:'Appointment',render:r=>new Date(r.appointmentStartAt).toLocaleString()},{k:'status',t:'Status'},{k:'action',t:'Action',render:r=><AppointmentActions row={r} ctx={ctx} busy={busy} onRefresh={load} onError={setError} onNotice={setNotice}/>} }]}/>
  :tab==='requests'?<DataTable rows={rows} cols={[{k:'requestNumber',t:'Request'},{k:'channel',t:'Channel'},{k:'urgency',t:'Urgency'},{k:'status',t:'Status'},{k:'itemCount',t:'Items'}]}/>
  :tab==='inventory'?<DataTable rows={rows} cols={[{k:'componentCode',t:'Component'},{k:'componentTypeCode',t:'Type'},{k:'bloodGroup',t:'Blood group'},{k:'status',t:'Status'},{k:'expiresAt',t:'Expiry'}]}/>
  :tab==='laboratory'?<DataTable rows={rows} cols={[{k:'sampleCode',t:'Sample'},{k:'status',t:'Status'},{k:'createdAt',t:'Created'}]}/>
@@ -55,6 +55,56 @@ export default function WorkspacePortal({type}){
  {tab==='integrations'&&<div className="panel"><h2>ERP / HIS integration</h2><p className="muted">Your authorized integration administrators can manage API clients and rotate credentials. Secrets are only shown at creation or rotation.</p><a href="http://localhost:4000/api-docs" target="_blank" rel="noreferrer">Open API documentation →</a></div>}</>}
  {type==='platform'&&<><div className="welcome-card"><div><p className="eyebrow">PLATFORM GOVERNANCE</p><h2>Organization network</h2><p>Manage participating organizations without automatic access to clinical records.</p></div><div className="welcome-symbol">✚</div></div><div className="panel"><div className="profile-grid"><SelectField label="Search organizations"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Organization name or city"/></SelectField><SelectField label="Status"><select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{['PENDING_APPROVAL','ACTIVE','SUSPENDED','CLOSED'].map(s=><option key={s}>{s}</option>)}</select></SelectField></div><button className="primary-button" onClick={load}>Search</button></div><div className="panel"><div className="panel-heading"><h2>Organizations</h2><span className="count-pill">{rows.length}</span></div><DataTable rows={rows} cols={[{k:'displayName',t:'Organization'},{k:'organizationType',t:'Type'},{k:'city',t:'City'},{k:'status',t:'Status'},{k:'activeMembers',t:'Members'},{k:'branchCount',t:'Branches'}]}/></div></>}
  <div className="notice-card"><b>Clinical safeguards</b><p>Eligibility, test interpretation, compatibility and component release must follow approved professional policies. BloodLink records authorized decisions; it does not make clinical decisions.</p></div></div><footer className="footer">BloodLink · Role-based access · Traceable workflows</footer></section></main>;
+}
+function AppointmentActions({row,ctx,busy,onRefresh,onError,onNotice}){
+ const [mode,setMode]=useState('');
+ const [outcome,setOutcome]=useState('ELIGIBLE');
+ const [protocolVersion,setProtocolVersion]=useState('DEMO-POLICY-1');
+ const [reasonCode,setReasonCode]=useState('');
+ const [assessmentNotes,setAssessmentNotes]=useState('');
+ const [donationCode,setDonationCode]=useState('');
+ const [unitCode,setUnitCode]=useState('');
+ const [volume,setVolume]=useState('450');
+ const [notes,setNotes]=useState('');
+ const [saving,setSaving]=useState(false);
+ async function submitAssessment(e){
+  e.preventDefault();setSaving(true);onError('');
+  try{
+   await call('/appointments/'+row.publicId+'/assessment',ctx,'POST',{outcome,protocolVersion,reasonCode:reasonCode||undefined,notes:assessmentNotes||undefined});
+   if(outcome==='ELIGIBLE'){setMode('collection');onNotice('Eligibility assessment recorded. Complete the collection record when the authorized medical decision permits donation.');}
+   else {setMode('');onNotice('Assessment recorded. Collection is not available because the outcome is '+outcome+'.');}
+   await onRefresh();
+  }catch(err){onError(err.message);}finally{setSaving(false);}
+ }
+ async function submitCollection(e){
+  e.preventDefault();setSaving(true);onError('');
+  try{
+   const result=await call('/donations',ctx,'POST',{donorPublicId:row.donorPublicId,appointmentPublicId:row.publicId,donationCode,unitCode,collectedVolumeMl:volume?Number(volume):undefined,notes:notes||undefined});
+   setMode('');onNotice('Donation collected and unit quarantined: '+(result.unitCode||unitCode)+'. Continue with laboratory sample registration in the Laboratory workspace tab.');await onRefresh();
+  }catch(err){onError(err.message);}finally{setSaving(false);}
+ }
+ if(row.status==='PENDING')return <button className="secondary-button" disabled={busy} onClick={()=>onRefresh()||null}>Refresh record</button>;
+ if(row.status==='CONFIRMED')return <button className="secondary-button" disabled={busy} onClick={async()=>{try{await call('/appointments/'+row.publicId+'/status',ctx,'PATCH',{status:'CHECKED_IN'});onNotice('Donor checked in. The next step is medical eligibility assessment.');await onRefresh();}catch(e){onError(e.message);}}}>Check in</button>;
+ if(row.status==='CHECKED_IN'&&!mode)return <button className="primary-button" disabled={busy} onClick={()=>setMode('assessment')}>Record eligibility assessment</button>;
+ if(row.status==='CHECKED_IN'&&mode==='assessment')return <form className="inline-workflow-form" onSubmit={submitAssessment}>
+  <b>Medical officer assessment</b>
+  <label className="field"><span>Assessment outcome</span><select value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="ELIGIBLE">Eligible</option><option value="TEMPORARILY_DEFERRED">Temporarily deferred</option><option value="PERMANENTLY_DEFERRED">Permanently deferred</option><option value="INCOMPLETE">Incomplete</option></select></label>
+  <label className="field"><span>Approved protocol / policy version</span><input required value={protocolVersion} onChange={e=>setProtocolVersion(e.target.value)} maxLength="40"/></label>
+  <label className="field"><span>Reason code (if applicable)</span><input value={reasonCode} onChange={e=>setReasonCode(e.target.value)} maxLength="60"/></label>
+  <label className="field"><span>Notes</span><textarea value={assessmentNotes} onChange={e=>setAssessmentNotes(e.target.value)} maxLength="2000"/></label>
+  <div className="form-actions"><button className="primary-button" disabled={saving||busy}>{saving?'Saving…':'Save assessment'}</button><button type="button" className="secondary-button" onClick={()=>setMode('')}>Cancel</button></div>
+ </form>;
+ if(row.status==='CHECKED_IN'&&mode==='collection')return <form className="inline-workflow-form" onSubmit={submitCollection}>
+  <b>Collection record</b>
+  <p className="muted">Only proceed after the authorized medical eligibility decision and approved collection procedure.</p>
+  <label className="field"><span>Donation code</span><input required value={donationCode} onChange={e=>setDonationCode(e.target.value)} minLength="3" maxLength="60"/></label>
+  <label className="field"><span>Blood unit code</span><input required value={unitCode} onChange={e=>setUnitCode(e.target.value)} minLength="3" maxLength="80"/></label>
+  <label className="field"><span>Collected volume (mL)</span><input type="number" min="1" max="2000" value={volume} onChange={e=>setVolume(e.target.value)}/></label>
+  <label className="field"><span>Collection notes</span><textarea value={notes} onChange={e=>setNotes(e.target.value)} maxLength="2000"/></label>
+  <div className="form-actions"><button className="primary-button" disabled={saving||busy}>{saving?'Saving…':'Record collection'}</button><button type="button" className="secondary-button" onClick={()=>setMode('')}>Cancel</button></div>
+ </form>;
+ if(row.status==='COMPLETED')return <span className="muted">Collected · see Laboratory</span>;
+ return <span className="muted">No action for this status</span>;
 }
 function HospitalRequest({ctx,branches,done,fail}){
  const [branch,setBranch]=useState(''),[urgency,setUrgency]=useState('ROUTINE'),[group,setGroup]=useState(''),[component,setComponent]=useState('RED_CELLS'),[units,setUnits]=useState(1),[patient,setPatient]=useState(''),[clinical,setClinical]=useState(''),[busy,setBusy]=useState(false);
