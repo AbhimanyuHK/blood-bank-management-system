@@ -20,7 +20,7 @@ function writeUnhandledErrorLog(error, req, status) {
   // to exist unless a logger middleware has explicitly been installed.
   try {
     process.stderr.write(JSON.stringify(entry) + '\n');
-  } catch (loggingError) {
+  } catch {
     process.stderr.write(
       '[backend-error] requestId=' + String(req.id || 'unknown') +
       ' method=' + String(req.method || 'unknown') +
