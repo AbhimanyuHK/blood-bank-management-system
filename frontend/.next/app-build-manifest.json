@@ -1,15 +1,94 @@
 {
   "pages": {
+    "/_not-found/page": [
+      "static/chunks/webpack-9d795f9e26b86992.js",
+      "static/chunks/4bd1b696-c023c6e3521b1417.js",
+      "static/chunks/255-cb395327542b56ef.js",
+      "static/chunks/main-app-85cebc7da06dc99a.js",
+      "static/chunks/app/_not-found/page-392c6f42062ac1bf.js"
+    ],
     "/layout": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/css/app/layout.css",
-      "static/chunks/app/layout.js"
+      "static/chunks/webpack-9d795f9e26b86992.js",
+      "static/chunks/4bd1b696-c023c6e3521b1417.js",
+      "static/chunks/255-cb395327542b56ef.js",
+      "static/chunks/main-app-85cebc7da06dc99a.js",
+      "static/css/02d8774b00480e3f.css",
+      "static/chunks/app/layout-eafd0ae11d4c784a.js"
+    ],
+    "/blood_bank/page": [
+      "static/chunks/webpack-9d795f9e26b86992.js",
+      "static/chunks/4bd1b696-c023c6e3521b1417.js",
+      "static/chunks/255-cb395327542b56ef.js",
+      "static/chunks/main-app-85cebc7da06dc99a.js",
+      "static/chunks/220-1adeba9791eb7532.js",
+      "static/chunks/app/blood_bank/page-f7c53910ec66c60c.js"
+    ],
+    "/hospital/page": [
+      "static/chunks/webpack-9d795f9e26b86992.js",
+      "static/chunks/4bd1b696-c023c6e3521b1417.js",
+      "static/chunks/255-cb395327542b56ef.js",
+      "static/chunks/main-app-85cebc7da06dc99a.js",
+      "static/chunks/220-1adeba9791eb7532.js",
+      "static/chunks/app/hospital/page-0b8cde5363a2d3c0.js"
+    ],
+    "/operations/page": [
+      "static/chunks/webpack-9d795f9e26b86992.js",
+      "static/chunks/4bd1b696-c023c6e3521b1417.js",
+      "static/chunks/255-cb395327542b56ef.js",
+      "static/chunks/main-app-85cebc7da06dc99a.js",
+      "static/chunks/220-1adeba9791eb7532.js",
+      "static/chunks/app/operations/page-481dac6cf43dd404.js"
     ],
     "/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/page.js"
+      "static/chunks/webpack-9d795f9e26b86992.js",
+      "static/chunks/4bd1b696-c023c6e3521b1417.js",
+      "static/chunks/255-cb395327542b56ef.js",
+      "static/chunks/main-app-85cebc7da06dc99a.js",
+      "static/chunks/app/page-fd882b9e7792496c.js"
+    ],
+    "/ower/page": [
+      "static/chunks/webpack-9d795f9e26b86992.js",
+      "static/chunks/4bd1b696-c023c6e3521b1417.js",
+      "static/chunks/255-cb395327542b56ef.js",
+      "static/chunks/main-app-85cebc7da06dc99a.js",
+      "static/chunks/app/ower/page-4a388d63da283de2.js"
+    ],
+    "/platform/page": [
+      "static/chunks/webpack-9d795f9e26b86992.js",
+      "static/chunks/4bd1b696-c023c6e3521b1417.js",
+      "static/chunks/255-cb395327542b56ef.js",
+      "static/chunks/main-app-85cebc7da06dc99a.js",
+      "static/chunks/220-1adeba9791eb7532.js",
+      "static/chunks/app/platform/page-2024e70cf72c6c92.js"
+    ],
+    "/owner/page": [
+      "static/chunks/webpack-9d795f9e26b86992.js",
+      "static/chunks/4bd1b696-c023c6e3521b1417.js",
+      "static/chunks/255-cb395327542b56ef.js",
+      "static/chunks/main-app-85cebc7da06dc99a.js",
+      "static/chunks/220-1adeba9791eb7532.js",
+      "static/chunks/app/owner/page-2d530a9e6dc2bf6b.js"
+    ],
+    "/requests/page": [
+      "static/chunks/webpack-9d795f9e26b86992.js",
+      "static/chunks/4bd1b696-c023c6e3521b1417.js",
+      "static/chunks/255-cb395327542b56ef.js",
+      "static/chunks/main-app-85cebc7da06dc99a.js",
+      "static/chunks/app/requests/page-265cb290a6487bb4.js"
+    ],
+    "/donor/page": [
+      "static/chunks/webpack-9d795f9e26b86992.js",
+      "static/chunks/4bd1b696-c023c6e3521b1417.js",
+      "static/chunks/255-cb395327542b56ef.js",
+      "static/chunks/main-app-85cebc7da06dc99a.js",
+      "static/chunks/app/donor/page-71427d289c78e415.js"
+    ],
+    "/login/page": [
+      "static/chunks/webpack-9d795f9e26b86992.js",
+      "static/chunks/4bd1b696-c023c6e3521b1417.js",
+      "static/chunks/255-cb395327542b56ef.js",
+      "static/chunks/main-app-85cebc7da06dc99a.js",
+      "static/chunks/app/login/page-7c47edb5dcb94cde.js"
     ]
   }
 }

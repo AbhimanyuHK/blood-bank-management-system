@@ -1,3 +1,13 @@
 {
-  "/page": "app/page.js"
+  "/_not-found/page": "app/_not-found/page.js",
+  "/blood_bank/page": "app/blood_bank/page.js",
+  "/hospital/page": "app/hospital/page.js",
+  "/operations/page": "app/operations/page.js",
+  "/page": "app/page.js",
+  "/ower/page": "app/ower/page.js",
+  "/platform/page": "app/platform/page.js",
+  "/owner/page": "app/owner/page.js",
+  "/requests/page": "app/requests/page.js",
+  "/donor/page": "app/donor/page.js",
+  "/login/page": "app/login/page.js"
 }
