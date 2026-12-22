@@ -146,7 +146,18 @@ async function getIdentity(userId) {
   if(row.branchPublicId&&!org.branches.some(b=>b.publicId===row.branchPublicId))org.branches.push({publicId:row.branchPublicId,name:row.branchName});
   if(row.permissionCode&&!org.permissions.includes(row.permissionCode))org.permissions.push(row.permissionCode);
  }
+ const demoSuperUserMode=env.demoSuperUserMode;
+ if(demoSuperUserMode) {
+  const [demoPermissions]=await pool.execute("SELECT code FROM permissions WHERE code NOT LIKE 'platform.%' AND code NOT LIKE 'request.hospital.%' AND code<>'delivery.confirm'");
+  const permissionCodes=demoPermissions.map(x=>x.code);
+  for(const org of orgs.values()) {
+   if(org.organizationType==='BLOOD_BANK' && org.roles.includes('BLOOD_BANK_SUPER_USER')) {
+    org.permissions=[...new Set([...org.permissions,...permissionCodes])];
+    org.demoSuperUserMode=true;
+   }
+  }
+ }
  const [users]=await pool.execute('SELECT public_id AS userId,full_name AS fullName,email,phone_e164 AS phoneE164,account_status AS accountStatus FROM users WHERE id=?',[userId]);
- return {...(users[0]||{}),platformRoles:[...platformRoles],platformPermissions:[...platformPermissions],organizations:[...orgs.values()]};
+ return {...(users[0]||{}),demoSuperUserMode,platformRoles:[...platformRoles],platformPermissions:[...platformPermissions],organizations:[...orgs.values()]};
 }
 module.exports = { register, login, rotateRefreshToken, logout, cookieOptions, REFRESH_COOKIE, getIdentity };
