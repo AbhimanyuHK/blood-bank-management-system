@@ -229,6 +229,12 @@ async function approveCatalogueEntry(orgId,actorId,testCode,input) {
     const [rows]=await c.execute("SELECT c.id,c.organization_id,c.status,c.created_by_user_id AS creator,c.test_code AS testCode,c.protocol_version AS protocolVersion FROM lab_test_catalog c JOIN organizations o ON o.id=c.organization_id WHERE o.public_id=? AND c.test_code=? AND c.catalogue_kind='REAL' FOR UPDATE",[orgId,testCode]);
     const item=rows[0]; if(!item) throw notFound('LAB_CATALOGUE_ENTRY_NOT_FOUND','Catalogue entry not found.');
     if(item.status!=='SUBMITTED') throw new HttpError(409,'LAB_CATALOGUE_NOT_SUBMITTED','Only submitted entries can be approved.');
+    const [approverRoles]=await c.execute(
+      "SELECT r.code FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE ura.user_id=? AND ura.organization_id=? AND ura.revoked_at IS NULL AND r.is_active=TRUE AND (r.code='MEDICAL_OFFICER' OR (?=TRUE AND r.code='BLOOD_BANK_SUPER_USER')) AND (ura.branch_id IS NULL OR ura.branch_id=(SELECT id FROM blood_bank_branches WHERE organization_id=? AND status='ACTIVE' ORDER BY id LIMIT 1)) ORDER BY CASE r.code WHEN 'MEDICAL_OFFICER' THEN 1 WHEN 'BLOOD_BANK_SUPER_USER' THEN 2 ELSE 3 END LIMIT 1",
+      [actorId,item.organization_id,env.NODE_ENV!=='production',item.organization_id]
+    );
+    const approverRoleCode=approverRoles[0]?.code;
+    if(!approverRoleCode) throw new HttpError(403,'CATALOGUE_APPROVAL_ROLE_REQUIRED','Only an authorized Medical Officer, or a Blood Bank Super User in development/test mode, may approve a real laboratory catalogue entry.');
     if(Number(item.creator)===Number(actorId)) throw new HttpError(409,'CATALOGUE_SELF_APPROVAL_NOT_ALLOWED','The catalogue author cannot approve their own entry.');
     const [activeVersion]=await c.execute("SELECT id FROM lab_test_catalog WHERE organization_id=? AND test_code=? AND status='ACTIVE' AND id<>? LIMIT 1 FOR UPDATE",[item.organization_id,item.testCode,item.id]);
     if(activeVersion[0]) throw new HttpError(409,'CATALOGUE_VERSION_ALREADY_ACTIVE','Retire the currently active version before approving a replacement.');
