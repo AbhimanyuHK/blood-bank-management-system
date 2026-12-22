@@ -21,6 +21,16 @@ describe('operations schemas',()=>{
   expect(schemas.allocationReview.safeParse({decision:'APPROVE',policyVersion:'BB-POLICY-1'}).success).toBe(true);
   expect(schemas.allocationReview.safeParse({decision:'APPROVE'}).success).toBe(false);
  });
+ test('laboratory catalogue drafts require controlled identifiers and effective dates',()=>{
+  const valid={testCode:'LOCAL_SCREEN_01',name:'Approved local screening test',isRequired:true,activeFrom:'2026-12-22',protocolVersion:'SOP-2026-04'};
+  expect(schemas.catalogueEntry.safeParse(valid).success).toBe(true);
+  expect(schemas.catalogueEntry.safeParse({...valid,testCode:'bad code'}).success).toBe(false);
+  expect(schemas.catalogueEntry.safeParse({...valid,activeFrom:'not-a-date'}).success).toBe(false);
+ });
+ test('catalogue approval requires an auditable approval reference',()=>{
+  expect(schemas.catalogueApproval.safeParse({approvalReference:'QMS-DOC-2026-004'}).success).toBe(true);
+  expect(schemas.catalogueApproval.safeParse({approvalReference:''}).success).toBe(false);
+ });
  test('release decisions require protocol version and reason',()=>{
   expect(schemas.release.safeParse({componentPublicId:'00000000-0000-4000-8000-000000000001',reason:'approved',protocolVersion:'v1'}).success).toBe(true);
  });
