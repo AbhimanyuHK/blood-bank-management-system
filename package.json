@@ -15,7 +15,8 @@
     "lint": "eslint backend scripts",
     "format": "prettier --write \"backend/**/*.js\" \"scripts/**/*.js\"",
     "test:mysql": "node --env-file=.env scripts/test-mysql.js",
-    "db:seed:demo": "node --env-file=.env scripts/seed-demo-data.js"
+    "db:seed:demo": "node --env-file=.env scripts/seed-demo-data.js",
+    "db:seed:simulated-lab-catalogue": "node --env-file=.env scripts/seed-simulated-lab-catalogue.js"
   },
   "engines": {
     "node": ">=22"
