@@ -244,7 +244,7 @@ function ComponentWorkspace({ctx,onError,onNotice,onRefresh}){
   try{
    const [c,u,t]=await Promise.all([
     ctx.permissions.includes('inventory.read_scoped')?call('/operations/components',ctx):Promise.resolve([]),
-    canReadLab?call('/operations/laboratory/eligible-units',ctx):Promise.resolve([]),
+    canProcess?call('/operations/components/processable-units',ctx):Promise.resolve([]),
     canReadLab?call('/operations/laboratory/test-catalog',ctx):Promise.resolve([])
    ]);
    const list=Array.isArray(c)?c:[],eligible=Array.isArray(u)?u:[],catalogue=Array.isArray(t)?t:[];
