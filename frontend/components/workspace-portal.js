@@ -45,7 +45,7 @@ export default function WorkspacePortal({type}){
  {tab==='appointments'?<DataTable rows={rows} cols={[{k:'donorName',t:'Donor'},{k:'appointmentStartAt',t:'Appointment',render:r=>new Date(r.appointmentStartAt).toLocaleString()},{k:'status',t:'Status'},{k:'action',t:'Action',render:r=><AppointmentActions row={r} ctx={ctx} busy={busy} onRefresh={load} onError={setError} onNotice={setNotice}/>}]}/>
  :tab==='requests'?<DataTable rows={rows} cols={[{k:'requestNumber',t:'Request'},{k:'channel',t:'Channel'},{k:'urgency',t:'Urgency'},{k:'status',t:'Status'},{k:'itemCount',t:'Items'}]}/>
  :tab==='inventory'?<DataTable rows={rows} cols={[{k:'componentCode',t:'Component'},{k:'componentTypeCode',t:'Type'},{k:'bloodGroup',t:'Blood group'},{k:'status',t:'Status'},{k:'expiresAt',t:'Expiry'}]}/>
- :tab==='laboratory'?<DataTable rows={rows} cols={[{k:'sampleCode',t:'Sample'},{k:'status',t:'Status'},{k:'createdAt',t:'Created'}]}/>
+ :tab==='laboratory'?<LaboratoryWorkspace ctx={ctx} onError={setError} onNotice={setNotice} onRefresh={load}/>
  :tab==='components'?<DataTable rows={rows} cols={[{k:'componentCode',t:'Component'},{k:'componentTypeCode',t:'Type'},{k:'status',t:'Status'},{k:'expiresAt',t:'Expiry'}]}/>
  :<DataTable rows={rows} cols={[{k:'issueCode',t:'Issue'},{k:'status',t:'Status'},{k:'createdAt',t:'Created'}]}/>}</div></>}
  {type==='hospital'&&<><div className="welcome-card"><div><p className="eyebrow">HOSPITAL SERVICES</p><h2>{selected?.name||'Your hospital'}</h2><p>Manage hospital requests and delivery tracking.</p></div><div className="welcome-symbol">✚</div></div>{tab==='overview'&&<div className="metric-grid"><div className="metric-card"><span>Requests</span><strong>{rows.length}</strong><small>Hospital requests</small></div><div className="metric-card"><span>Roles</span><strong>{selected?.roles?.join(', ')||'—'}</strong><small>Authorized roles</small></div><div className="metric-card"><span>Workspace</span><strong>Hospital</strong><small>Organization scoped</small></div></div>}
@@ -136,6 +136,51 @@ function AppointmentActions({row,ctx,busy,onRefresh,onError,onNotice}){
  if(row.status==='COMPLETED')return <span className="muted">Collected · see Laboratory</span>;
  return <span className="muted">No action for this status</span>;
 }
+
+function LaboratoryWorkspace({ctx,onError,onNotice,onRefresh}){
+ const [samples,setSamples]=useState([]),[units,setUnits]=useState([]),[catalog,setCatalog]=useState([]),[runs,setRuns]=useState({});
+ const [unitPublicId,setUnitPublicId]=useState(''),[sampleCode,setSampleCode]=useState('');
+ const [selected,setSelected]=useState(''),[testCode,setTestCode]=useState(''),[runReference,setRunReference]=useState(''),[resultCode,setResultCode]=useState(''),[resultSummary,setResultSummary]=useState(''),[instrumentReference,setInstrumentReference]=useState('');
+ const [reviewNotes,setReviewNotes]=useState(''),[busy,setBusy]=useState(false);
+ const reload=useCallback(async()=>{
+  if(!ctx.org||!ctx.branch)return;
+  setBusy(true);onError('');
+  try{
+   const [a,b,c]=await Promise.all([call('/operations/laboratory/samples',ctx),call('/operations/laboratory/eligible-units',ctx),call('/operations/laboratory/test-catalog',ctx)]);
+   setSamples(Array.isArray(a)?a:[]);setUnits(Array.isArray(b)?b:[]);setCatalog(Array.isArray(c)?c:[]);
+   const detail=await Promise.all((Array.isArray(a)?a:[]).map(async s=>[s.publicId,await call('/operations/laboratory/samples/'+s.publicId+'/tests',ctx)]));
+   setRuns(Object.fromEntries(detail));
+  }catch(e){onError(e.message);}finally{setBusy(false);}
+ },[ctx.token,ctx.org,ctx.branch]);
+ useEffect(()=>{reload();},[reload]);
+ async function createSample(e){e.preventDefault();setBusy(true);onError('');try{await call('/operations/laboratory/samples',ctx,'POST',{unitPublicId,sampleCode});setUnitPublicId('');setSampleCode('');onNotice('Laboratory sample registered.');await reload();await onRefresh();}catch(e){onError(e.message);}finally{setBusy(false);}}
+ async function recordTest(e){e.preventDefault();setBusy(true);onError('');try{await call('/operations/laboratory/samples/'+selected+'/tests',ctx,'POST',{testCode,runReference,resultCode,resultSummary:resultSummary||undefined,instrumentReference:instrumentReference||undefined});setRunReference('');setResultCode('');setResultSummary('');setInstrumentReference('');onNotice('Test result recorded and submitted for independent review.');await reload();}catch(e){onError(e.message);}finally{setBusy(false);}}
+ async function review(run,accepted){setBusy(true);onError('');try{await call('/operations/laboratory/test-runs/'+run+'/review',ctx,'POST',{accepted,notes:reviewNotes||undefined});setReviewNotes('');onNotice(accepted?'Laboratory result accepted.':'Laboratory result rejected.');await reload();}catch(e){onError(e.message);}finally{setBusy(false);}}
+ return <div className="laboratory-workspace">
+  <section className="panel"><div className="panel-heading"><div><h3>Register collected unit</h3><p className="muted">Only quarantined units awaiting testing at this branch are selectable.</p></div><span className="count-pill">{units.length} awaiting</span></div>
+   <form className="profile-grid" onSubmit={createSample}>
+    <label className="field"><span>Collected blood unit</span><select required value={unitPublicId} onChange={e=>setUnitPublicId(e.target.value)}><option value="">Select a collected unit</option>{units.map(u=><option key={u.publicId} value={u.publicId}>{u.unitCode} · {u.donorName||'Donor'} · {u.status}</option>)}</select></label>
+    <label className="field"><span>Laboratory sample code</span><input required minLength="1" maxLength="80" value={sampleCode} onChange={e=>setSampleCode(e.target.value)} placeholder="Enter the physical sample label"/></label>
+    <div className="form-actions"><button className="primary-button" disabled={busy||!unitPublicId||!sampleCode.trim()}>{busy?'Saving…':'Register sample'}</button></div>
+   </form>
+  </section>
+  <section className="panel"><div className="panel-heading"><div><h3>Laboratory samples</h3><p className="muted">Record approved catalogue tests and route each result to an independent reviewer.</p></div><button className="secondary-button" onClick={reload} disabled={busy}>Refresh</button></div>
+   {samples.length===0?<div className="empty-state">No laboratory samples registered. Select a collected unit above to register its sample.</div>:samples.map(s=><article className="lab-sample-card" key={s.publicId}>
+    <div className="panel-heading"><div><b>{s.sampleCode}</b><p className="muted">Unit {s.unitCode||'—'} · {s.status}</p></div><span className="count-pill">{(runs[s.publicId]||[]).length} tests</span></div>
+    {(runs[s.publicId]||[]).length>0?<div className="table-wrap"><table><thead><tr><th>Test</th><th>Result</th><th>Status</th><th>Review</th></tr></thead><tbody>{runs[s.publicId].map(r=><tr key={r.publicId}><td>{r.testCode}</td><td>{r.resultCode}</td><td>{r.status}</td><td>{r.reviewedBy?'Reviewed':<><textarea aria-label="Review notes" placeholder="Review notes (optional)" value={reviewNotes} onChange={e=>setReviewNotes(e.target.value)}/><div className="form-actions"><button className="primary-button" disabled={busy} onClick={()=>review(r.publicId,true)}>Accept</button><button className="secondary-button" disabled={busy} onClick={()=>review(r.publicId,false)}>Reject</button></div></>}</td></tr>)}</tbody></table></div>:<p className="muted">No test results recorded yet.</p>}
+    <form className="profile-grid lab-test-form" onSubmit={recordTest}>
+     <label className="field"><span>Approved test</span><select required value={selected===s.publicId?testCode:''} onChange={e=>{setSelected(s.publicId);setTestCode(e.target.value);}}><option value="">Select test from active catalogue</option>{catalog.map(t=><option key={t.testCode} value={t.testCode}>{t.testCode} · {t.name}{t.isRequired?' (required)':''}</option>)}</select></label>
+     <label className="field"><span>Run reference</span><input required maxLength="80" value={selected===s.publicId?runReference:''} onChange={e=>{setSelected(s.publicId);setRunReference(e.target.value);}}/></label>
+     <label className="field"><span>Result code (per approved SOP)</span><input required maxLength="40" value={selected===s.publicId?resultCode:''} onChange={e=>{setSelected(s.publicId);setResultCode(e.target.value);}}/></label>
+     <label className="field"><span>Instrument reference (optional)</span><input maxLength="100" value={selected===s.publicId?instrumentReference:''} onChange={e=>{setSelected(s.publicId);setInstrumentReference(e.target.value);}}/></label>
+     <label className="field"><span>Result summary (optional)</span><input maxLength="500" value={selected===s.publicId?resultSummary:''} onChange={e=>{setSelected(s.publicId);setResultSummary(e.target.value);}}/></label>
+     <div className="form-actions"><button className="primary-button" disabled={busy||selected!==s.publicId||!testCode||!runReference.trim()||!resultCode.trim()}>Record test result</button></div>
+    </form>
+   </article>)}
+  </section>
+ </div>;
+}
+
 function HospitalRequest({ctx,branches,done,fail}){
  const [branch,setBranch]=useState(''),[urgency,setUrgency]=useState('ROUTINE'),[group,setGroup]=useState(''),[component,setComponent]=useState('RED_CELLS'),[units,setUnits]=useState(1),[patient,setPatient]=useState(''),[clinical,setClinical]=useState(''),[busy,setBusy]=useState(false);
  async function submit(e){e.preventDefault();setBusy(true);try{const data=await call('/operations/requests',ctx,'POST',{channel:'HOSPITAL',fulfillingBranchPublicId:branch||undefined,urgency,patientReference:patient||undefined,clinicalContext:clinical||undefined,items:[{componentTypeCode:component,bloodGroup:group||undefined,requestedUnits:Number(units)}]});done('Hospital request submitted: '+data.requestNumber);}catch(e){fail(e.message);}finally{setBusy(false);}}
