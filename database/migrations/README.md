@@ -1,6 +1,6 @@
 # Versioned schema migrations
 
-Apply scripts in strict order to the `blood_bank` database. Run `database/00_create_database.sql` first, then V001 through V017 in numeric order. Each migration inserts its version into `schema_migrations` only after its DDL/DML statements complete.
+Apply scripts in strict order to the `blood_bank` database. Run `database/00_create_database.sql` first, then V001 through V025 in numeric order. Each migration inserts its version into `schema_migrations` only after its DDL/DML statements complete.
 
 ## Migration inventory
 
