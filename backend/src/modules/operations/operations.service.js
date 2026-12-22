@@ -437,6 +437,7 @@ async function recordIssue(orgId,branchId,actorId,publicId) {
   const issue=rows[0];if(!issue)throw notFound('ISSUE_NOT_FOUND','Issue not found.');
   if(issue.status!=='AUTHORIZED')throw new HttpError(409,'ISSUE_NOT_AUTHORIZED','Only an authorized issue can be recorded.');
   const [authMode]=await c.execute('SELECT authorization_mode AS mode FROM blood_issues WHERE id=?',[issue.id]);
+  if(!['CLINICAL','DEMO'].includes(authMode[0].mode))throw new HttpError(409,'ISSUE_AUTHORIZATION_MODE_MISSING','The issue has no recognized authorization mode and cannot be recorded.');
   if(authMode[0].mode==='DEMO'&&!env.demoSuperUserMode)throw new HttpError(409,'DEMO_ISSUE_NOT_CLINICAL','A demo-authorized issue cannot be recorded as a clinical issue.');
   const [lines]=await c.execute("SELECT il.id,il.status,il.component_id,il.request_item_id,il.reservation_id,c.status AS componentStatus,sr.status AS reservationStatus FROM issue_lines il JOIN components c ON c.id=il.component_id LEFT JOIN stock_reservations sr ON sr.id=il.reservation_id WHERE il.blood_issue_id=? FOR UPDATE",[issue.id]);
   for(const line of lines){if(line.status!=='ALLOCATED' || line.componentStatus!=='RESERVED' || !line.reservation_id || line.reservationStatus!=='ACTIVE')throw new HttpError(409,'ISSUE_COMPONENT_STATE_INVALID','Every issue line must reference a component with an active reservation.');}
@@ -468,8 +469,9 @@ async function createDispatch(orgId,branchId,actorId,input) {
 }
 async function updateDispatch(orgId,branchId,publicId,actorId,input) {
  return tx(async c=>{
-  const [rows]=await c.execute("SELECT d.id,d.status FROM dispatches d JOIN blood_issues i ON i.id=d.blood_issue_id WHERE d.public_id=? AND i.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND i.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) FOR UPDATE",[publicId,orgId,branchId]);
+  const [rows]=await c.execute("SELECT d.id,d.status,i.authorization_mode AS authorizationMode FROM dispatches d JOIN blood_issues i ON i.id=d.blood_issue_id WHERE d.public_id=? AND i.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND i.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) FOR UPDATE",[publicId,orgId,branchId]);
   const d=rows[0];if(!d)throw notFound('DISPATCH_NOT_FOUND','Dispatch not found.');
+  if(d.authorizationMode==='DEMO'&&!env.demoSuperUserMode)throw new HttpError(409,'DEMO_DISPATCH_NOT_CLINICAL','A demo dispatch cannot enter the clinical dispatch workflow.');
   if(input.status==='DISPATCHED' && d.status==='PREPARED') await c.execute("UPDATE dispatches SET status='DISPATCHED',dispatched_by_user_id=?,dispatched_at=UTC_TIMESTAMP(3) WHERE id=?",[actorId,d.id]);
   else if(input.status==='IN_TRANSIT' && d.status==='DISPATCHED') await c.execute("UPDATE dispatches SET status='IN_TRANSIT' WHERE id=?",[d.id]);
   else throw new HttpError(409,'INVALID_DISPATCH_TRANSITION','The requested dispatch transition is not allowed.');
