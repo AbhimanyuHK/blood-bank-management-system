@@ -29,7 +29,8 @@ router.post('/logout', trustedOrigin, asyncHandler(async (req, res) => {
   res.clearCookie(service.REFRESH_COOKIE, { ...service.cookieOptions(), maxAge: undefined });
   res.status(204).end();
 }));
-router.get('/me', authenticate, (req, res) => {
-  res.status(200).json({ data: { userId: req.auth.publicId, fullName: req.auth.fullName, email: req.auth.email }, meta: { requestId: req.id } });
-});
+router.get('/me', authenticate, asyncHandler(async (req, res) => {
+  const identity = await service.getIdentity(req.auth.userId);
+  res.status(200).json({ data: identity, meta: { requestId: req.id } });
+}));
 module.exports = { authRoutes: router };
