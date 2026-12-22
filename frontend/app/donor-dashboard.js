@@ -25,10 +25,11 @@ function Field({ label, ...props }) {
   return <label className="field"><span>{label}</span><input {...props} /></label>;
 }
 
+// JSX component references are not recognized by ESLint's core no-unused-vars rule.
+void Field;
+
 export default function Home() {
   const { token, user, loading, signIn, signOut } = useAuth();
-  const [mode, setMode] = useState('login');
-  const [form, setForm] = useState({ fullName: '', email: '', phoneE164: '', identifier: '', password: '' });
   const [tab, setTab] = useState('overview');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -77,24 +78,6 @@ export default function Home() {
   }
 
   useEffect(() => { loadWorkspace(); loadBranches(); }, [token]);
-
-  async function submitAuth(event) {
-    event.preventDefault(); setBusy(true); setError(''); setNotice('');
-    try {
-      if (mode === 'register') {
-        await request('/auth/register', { method: 'POST', body: {
-          fullName: form.fullName, email: form.email || undefined,
-          phoneE164: form.phoneE164 || undefined, password: form.password
-        }});
-        setNotice('Account created. It is pending verification and cannot sign in until an authorized verification process activates it.');
-        setMode('login');
-      } else {
-        await signIn(form.identifier, form.password);
-        setNotice('Signed in successfully.');
-      }
-    } catch (e) { setError(e.message); }
-    finally { setBusy(false); }
-  }
 
   async function saveDonor(event) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
