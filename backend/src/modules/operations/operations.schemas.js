@@ -26,6 +26,16 @@ const move = z.object({componentPublicId:uuid,locationPublicId:uuid,reason:z.str
 const sample = z.object({unitPublicId:uuid,sampleCode:z.string().trim().min(1).max(80)});
 const testRun = z.object({testCode:z.string().min(1).max(50),runReference:z.string().min(1).max(80),resultCode:z.string().min(1).max(40),resultSummary:z.string().max(500).optional(),instrumentReference:z.string().max(100).optional()});
 const testReview = z.object({accepted:z.boolean(),notes:z.string().max(1000).optional()});
+const catalogueEntry = z.object({
+ testCode:z.string().trim().regex(/^[A-Z0-9_\-]{2,50}$/),
+ name:z.string().trim().min(3).max(120),
+ description:z.string().trim().max(1000).optional(),
+ isRequired:z.boolean().default(false),
+ activeFrom:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+ activeTo:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+ protocolVersion:z.string().trim().min(1).max(40)
+});
+const catalogueApproval = z.object({approvalReference:z.string().trim().min(3).max(120)});
 const componentTest = z.object({testCode:z.string().min(1).max(50),resultCode:z.string().min(1).max(40),details:z.record(z.string(),z.unknown()).optional(),protocolVersion:z.string().max(40).optional()});
 const component = z.object({unitPublicId:uuid,componentCode:z.string().min(1).max(80),componentTypeCode:z.string().min(1).max(40),volumeMl:z.number().positive().max(10000).optional(),expiresAt:z.string().datetime().optional()});
 const release = z.object({componentPublicId:uuid,reason:z.string().min(1).max(500),protocolVersion:z.string().min(1).max(40)});
@@ -33,4 +43,4 @@ const prepareIssue = z.object({requestPublicId:uuid,reservationPublicIds:z.array
 const dispatch = z.object({issuePublicId:uuid,carrierReference:z.string().max(120).optional()});
 const dispatchStatus = z.object({status:z.enum(['DISPATCHED','IN_TRANSIT'])});
 const delivery = z.object({receivedByName:z.string().min(1).max(160),conditionCode:z.string().min(1).max(40),notes:z.string().max(1000).optional()});
-module.exports = {requestCreate,review,allocationReview,reserve,location,move,sample,testRun,testReview,component,componentTest,release,prepareIssue,dispatch,dispatchStatus,delivery};
+module.exports = {requestCreate,review,allocationReview,reserve,location,move,sample,testRun,testReview,catalogueEntry,catalogueApproval,component,componentTest,release,prepareIssue,dispatch,dispatchStatus,delivery};
