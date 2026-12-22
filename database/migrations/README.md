@@ -1,6 +1,6 @@
 # Versioned schema migrations
 
-Apply scripts in strict order to the `blood_bank` database. Run `database/00_create_database.sql` first, then V001 through V016 in numeric order. Each migration inserts its version into `schema_migrations` only after its DDL/DML statements complete.
+Apply scripts in strict order to the `blood_bank` database. Run `database/00_create_database.sql` first, then V001 through V017 in numeric order. Each migration inserts its version into `schema_migrations` only after its DDL/DML statements complete.
 
 ## Migration inventory
 
@@ -22,8 +22,9 @@ Apply scripts in strict order to the `blood_bank` database. Run `database/00_cre
 | V014 | `V014__request_item_clinical_review.sql` | Item-level clinical allocation review records required before reservation |
 | V015 | `V015__clinical_allocation_permission.sql` | Dedicated clinical allocation permission, separate from operational request review |
 | V016 | `V016__organization_testing_super_users.sql` | Blood-bank-only and hospital-only testing super-user roles and permission grants |
+| V017 | `V017__governed_laboratory_catalogue.sql` | Organization-scoped catalogue drafts, independent approval, simulated/real separation and audit trail |
 
-All V001-V016 migration files are present. V012 adds persisted independent review metadata; V013 adds public UUIDs to operational tables; V014 adds item-level clinical allocation review traceability; V015 adds a dedicated clinical allocation permission; V016 adds organization-scoped testing super-user roles without granting platform access. The V006 filename retains the original planned name; stock reservations are created in V007 because they depend on request items created there.
+All V001-V017 migration files are present. V012 adds persisted independent review metadata; V013 adds public UUIDs to operational tables; V014 adds item-level clinical allocation review traceability; V015 adds a dedicated clinical allocation permission; V016 adds organization-scoped testing super-user roles without granting platform access. V017 adds organization-scoped laboratory catalogue governance; existing active catalogue rows are returned to draft because their legacy records lack approval provenance. The V006 filename retains the original planned name; stock reservations are created in V007 because they depend on request items created there.
 
 ## Run migrations with Node.js
 
