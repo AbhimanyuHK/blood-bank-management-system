@@ -165,12 +165,12 @@ function LaboratoryWorkspace({ctx,onError,onNotice,onRefresh}){
  }
  async function catalogueAction(testCode,action,body){
   setCatalogueBusy(true);onError('');
-  try{await call('/operations/laboratory/catalogue/'+encodeURIComponent(testCode)+'/'+action,ctx,'POST',body||{});onNotice(action==='submit'?'Catalogue entry submitted for independent approval.':action==='approve'?'Catalogue entry approved and activated.':'Catalogue entry retired.');await reload();}
+  try{await call('/operations/laboratory/catalogue/'+encodeURIComponent(testCode)+'/'+action,ctx,'POST',body||{});onNotice(action==='submit'?'Catalogue entry submitted for approval.':action==='approve'?(ctx.demoSuperUserMode?'Catalogue entry approved and activated in DEMO mode — not clinical approval.':'Catalogue entry approved and activated.'):'Catalogue entry retired.');await reload();}
   catch(e){onError(e.message);}finally{setCatalogueBusy(false);}
  }
  async function createSample(e){e.preventDefault();setBusy(true);onError('');try{await call('/operations/laboratory/samples',ctx,'POST',{unitPublicId,sampleCode});setUnitPublicId('');setSampleCode('');onNotice('Laboratory sample registered.');await reload();await onRefresh();}catch(e){onError(e.message);}finally{setBusy(false);}}
  async function recordTest(e){e.preventDefault();setBusy(true);onError('');try{await call('/operations/laboratory/samples/'+selected+'/tests',ctx,'POST',{testCode,runReference,resultCode,resultSummary:resultSummary||undefined,instrumentReference:instrumentReference||undefined});setRunReference('');setResultCode('');setResultSummary('');setInstrumentReference('');onNotice('Test result recorded and submitted for independent review.');await reload();}catch(e){onError(e.message);}finally{setBusy(false);}}
- async function review(run,accepted){setBusy(true);onError('');try{await call('/operations/laboratory/test-runs/'+run+'/review',ctx,'POST',{accepted,notes:reviewNotes||undefined});setReviewNotes('');onNotice(accepted?'Laboratory result accepted.':'Laboratory result rejected.');await reload();}catch(e){onError(e.message);}finally{setBusy(false);}}
+ async function review(run,accepted){setBusy(true);onError('');try{await call('/operations/laboratory/test-runs/'+run+'/review',ctx,'POST',{accepted,notes:reviewNotes||undefined});setReviewNotes('');onNotice(ctx.demoSuperUserMode?(accepted?'Laboratory result accepted — DEMO SUPER USER APPROVAL, NOT CLINICAL.':'Laboratory result rejected — DEMO MODE.'):(accepted?'Laboratory result accepted.':'Laboratory result rejected.'));await reload();}catch(e){onError(e.message);}finally{setBusy(false);}}
  return <div className="laboratory-workspace">
   {ctx.permissions.includes('laboratory.catalog.manage')&&<section className="panel">
    <div className="panel-heading"><div><h3>Laboratory test catalogue</h3><p className="muted">Manage this blood bank's real test definitions. New entries remain drafts until approved. {ctx.demoSuperUserMode?'Demo Super User can approve in DEMO mode for this walkthrough.':'Production approval requires an independent authorized Medical Officer.'}</p></div><button type="button" className="secondary-button" onClick={()=>setCatalogueOpen(v=>!v)}>{catalogueOpen?'Close':editingTestCode?'Edit catalogue draft':'Add catalogue draft'}</button></div>
@@ -276,7 +276,7 @@ function ComponentWorkspace({ctx,onError,onNotice,onRefresh}){
  }
  async function reviewTest(resultPublicId,accepted){
   setBusy(true);onError('');
-  try{await call('/operations/components/'+selected+'/tests/'+resultPublicId+'/review',ctx,'POST',{accepted});onNotice(accepted?'Component test accepted.':'Component test rejected.');await reload();}
+  try{await call('/operations/components/'+selected+'/tests/'+resultPublicId+'/review',ctx,'POST',{accepted});onNotice(ctx.demoSuperUserMode?(accepted?'Component test accepted — DEMO SUPER USER REVIEW, NOT CLINICAL.':'Component test rejected — DEMO MODE.'):(accepted?'Component test accepted.':'Component test rejected.'));await reload();}
   catch(e){onError(e.message);}finally{setBusy(false);}
  }
  async function release(e){
@@ -284,7 +284,7 @@ function ComponentWorkspace({ctx,onError,onNotice,onRefresh}){
   try{
    await call('/operations/components/release',ctx,'POST',{componentPublicId:selected,reason:releaseReason.trim(),protocolVersion:releaseProtocol.trim()});
    setReleaseReason('');setReleaseProtocol('');
-   onNotice('Component release decision recorded. The released component can proceed to inventory after it is placed in an active storage location.');
+   onNotice((ctx.demoSuperUserMode?'DEMO MODE — release decision recorded; this is not clinical release authorization. ':'Release decision recorded. ')+'The component can proceed to inventory after it is placed in an active storage location.');
    await reload();await onRefresh();
   }catch(e){onError(e.message);}finally{setBusy(false);}
  }
