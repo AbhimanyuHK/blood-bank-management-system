@@ -202,6 +202,7 @@ async function createCatalogueEntry(orgId,actorId,input) {
   });
 }
 async function updateCatalogueEntry(orgId,actorId,testCode,input) {
+  if(input.testCode!==testCode) throw new HttpError(422,'CATALOGUE_CODE_MISMATCH','The catalogue test code cannot be changed while editing a draft.');
   return tx(async c=>{
     const [rows]=await c.execute("SELECT c.id,c.organization_id,c.status FROM lab_test_catalog c JOIN organizations o ON o.id=c.organization_id WHERE o.public_id=? AND c.test_code=? AND c.catalogue_kind='REAL' FOR UPDATE",[orgId,testCode]);
     const item=rows[0]; if(!item) throw notFound('LAB_CATALOGUE_ENTRY_NOT_FOUND','Catalogue entry not found.');
