@@ -115,7 +115,7 @@ Legend: ✓ = baseline grant; D = conditional/delegated grant requiring explicit
 | Sample/test operations | — | D | — | — | D | ✓ | — | — | R | — | — | — | — | — | — |
 | Catalogue draft management | — | D | — | — | D | — | — | — | R | — | — | — | — | — | — |
 | Catalogue approval | — | — | — | — | D* | — | — | — | R | — | — | — | — | — | — |
-| Test review | — | D | — | — | D | D | — | — | R | — | — | — | — | — | — |
+| Test review | — | ✓ | — | — | ✓ | — | — | — | R | — | — | — | — | — | — |
 | Component release | — | — | — | — | D* | — | — | — | R | — | — | — | — | — | — |
 | Inventory/location | — | D | D | — | D | — | ✓ | D | R | — | — | — | — | — | — |
 | Reservation | — | D | D | — | D | — | ✓ | — | R | — | — | — | — | — | — |
@@ -131,14 +131,14 @@ Legend: ✓ = baseline grant; D = conditional/delegated grant requiring explicit
 
 *Component release must be granted only to personnel formally authorized under the blood bank's approved clinical governance. A role label alone does not establish clinical authority.
 
-*Catalogue authors cannot approve their own entries. The Medical Officer role is the baseline approver; the Blood Bank Super User can prepare and submit drafts but cannot self-approve.
+*Catalogue authors cannot approve their own entries. Medical Officers and Blood Bank Super Users may independently review laboratory results. Super User reviews are explicitly labelled `SUPER USER APPROVED`; neither role may review a result they personally performed. Clinical governance must formally authorize this delegated review responsibility before production use.
 
 ## 5. Separation-of-duty controls
 
 | Action | Performer | Independent control |
 |---|---|---|
 | Donor assessment | Authorized assessor | Clinical approval if policy requires |
-| Laboratory test entry | Lab technician | Independent review where required |
+| Laboratory test entry | Lab technician | Medical Officer or authorized Blood Bank Super User review; reviewer must be a different user |
 | Component release | Authorized clinical role | Approved release checklist and separate approval if mandated |
 | Inventory adjustment | Inventory manager/requester | Different approver for controlled adjustments |
 | Blood issue | Authorized issue operator | Separate issue authorization where required |
