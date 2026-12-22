@@ -1,3 +1,9 @@
+'use client';
+
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '../components/auth-provider';
+
 const audiences = [
   { icon: '♡', title: 'Donate blood', text: 'Create your donor profile, find a nearby participating blood bank and manage donation appointments.', href: '/login?next=%2Fdonor', link: 'Open donor portal', tone: 'rose' },
   { icon: '＋', title: 'Request blood', text: 'Submit a personal blood request and follow its progress with clear status updates.', href: '/requests', link: 'Request blood', tone: 'sand' },
@@ -13,6 +19,22 @@ const steps = [
 ];
 
 export default function PublicHome() {
+  const { token, user, loading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading && token && user) {
+      const organizations = user.organizations || [];
+      const destination = user.platformRoles?.length ? '/owner'
+        : organizations.some(item => item.organizationType === 'BLOOD_BANK') ? '/blood_bank'
+        : organizations.some(item => item.organizationType === 'HOSPITAL') ? '/hospital'
+        : '/donor';
+      router.replace(destination);
+    }
+  }, [loading, token, user, router]);
+
+  if (loading || (token && user)) return <main className="loading">Restoring your BloodLink session…</main>;
+
   return (
     <main className="public-site">
       <header className="site-header">
