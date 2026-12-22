@@ -435,7 +435,7 @@ async function recordIssue(orgId,branchId,actorId,publicId) {
   if(issue.status!=='AUTHORIZED')throw new HttpError(409,'ISSUE_NOT_AUTHORIZED','Only an authorized issue can be recorded.');
   const [authMode]=await c.execute('SELECT authorization_mode AS mode FROM blood_issues WHERE id=?',[issue.id]);
   if(authMode[0].mode==='DEMO'&&!env.demoSuperUserMode)throw new HttpError(409,'DEMO_ISSUE_NOT_CLINICAL','A demo-authorized issue cannot be recorded as a clinical issue.');
-  const [lines]=await c.execute("SELECT il.id,il.component_id,il.request_item_id,il.reservation_id,c.status,sr.status AS reservationStatus FROM issue_lines il JOIN components c ON c.id=il.component_id LEFT JOIN stock_reservations sr ON sr.id=il.reservation_id WHERE il.blood_issue_id=? FOR UPDATE",[issue.id]);
+  const [lines]=await c.execute("SELECT il.id,il.status,il.component_id,il.request_item_id,il.reservation_id,c.status,sr.status AS reservationStatus FROM issue_lines il JOIN components c ON c.id=il.component_id LEFT JOIN stock_reservations sr ON sr.id=il.reservation_id WHERE il.blood_issue_id=? FOR UPDATE",[issue.id]);
   for(const line of lines){if(line.status!=='RESERVED' || !line.reservation_id || line.reservationStatus!=='ACTIVE')throw new HttpError(409,'ISSUE_COMPONENT_STATE_INVALID','Every issue line must reference a component with an active reservation.');}
   for(const line of lines){
     await c.execute("UPDATE components SET status='ISSUED' WHERE id=?",[line.component_id]);
