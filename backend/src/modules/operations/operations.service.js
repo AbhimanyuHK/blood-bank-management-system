@@ -382,8 +382,11 @@ async function releaseComponent(orgId, branchId, actorId, input) {
   const [rows]=await c.execute("SELECT public_id AS publicId,status FROM components WHERE id=?",[cs[0].id]); return rows[0];
  });
 }
+async function listIssueReservations(orgId,branchId) {
+ const [rows]=await pool.execute("SELECT sr.public_id AS reservationPublicId,sr.status AS reservationStatus,r.public_id AS requestPublicId,r.request_number AS requestNumber,r.urgency,bi.public_id AS requestItemPublicId,bi.component_type_code AS componentTypeCode,bi.blood_group AS bloodGroup,bi.requested_units AS requestedUnits,bi.fulfilled_units AS fulfilledUnits,c.public_id AS componentPublicId,c.component_code AS componentCode,c.status AS componentStatus,c.expires_at AS expiresAt FROM stock_reservations sr JOIN blood_request_items bi ON bi.id=sr.request_item_id JOIN blood_requests r ON r.id=bi.blood_request_id JOIN components c ON c.id=sr.component_id WHERE r.fulfilling_organization_id=(SELECT id FROM organizations WHERE public_id=?) AND r.fulfilling_branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) AND sr.status='ACTIVE' AND r.status IN ('APPROVED','PARTIALLY_FULFILLED') ORDER BY r.requested_at,sr.created_at",[orgId,branchId]);return rows;
+}
 async function listIssues(orgId,branchId) {
- const [rows]=await pool.execute("SELECT i.public_id AS publicId,i.issue_number AS issueNumber,i.status,i.authorized_at AS authorizedAt,i.issued_at AS issuedAt,r.request_number AS requestNumber FROM blood_issues i JOIN blood_requests r ON r.id=i.blood_request_id WHERE i.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND i.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) ORDER BY i.created_at DESC LIMIT 200",[orgId,branchId]);return rows;
+ const [rows]=await pool.execute("SELECT i.public_id AS publicId,i.issue_number AS issueNumber,i.status,i.authorization_mode AS authorizationMode,i.authorized_at AS authorizedAt,i.issued_at AS issuedAt,i.created_at AS createdAt,r.request_number AS requestNumber,prep.full_name AS preparedBy,auth.full_name AS authorizedBy,d.public_id AS dispatchPublicId,d.dispatch_number AS dispatchNumber,d.status AS dispatchStatus,d.carrier_reference AS carrierReference,d.dispatched_at AS dispatchedAt FROM blood_issues i JOIN blood_requests r ON r.id=i.blood_request_id LEFT JOIN users prep ON prep.id=i.prepared_by_user_id LEFT JOIN users auth ON auth.id=i.authorized_by_user_id LEFT JOIN dispatches d ON d.blood_issue_id=i.id AND d.status NOT IN ('CANCELLED','RETURNED') WHERE i.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND i.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) ORDER BY i.created_at DESC LIMIT 200",[orgId,branchId]);return rows;
 }
 async function prepareIssue(orgId,branchId,actorId,input) {
  return tx(async c=>{
@@ -393,7 +396,7 @@ async function prepareIssue(orgId,branchId,actorId,input) {
   if(!input.reservationPublicIds.length) throw new HttpError(422,'ISSUE_LINES_REQUIRED','At least one reservation is required.');
   const [reservations]=await c.execute("SELECT sr.id,sr.component_id,sr.request_item_id,sr.status,bi.blood_request_id FROM stock_reservations sr JOIN blood_request_items bi ON bi.id=sr.request_item_id WHERE sr.public_id IN ("+input.reservationPublicIds.map(()=>'?').join(',')+") AND bi.blood_request_id=? FOR UPDATE",[...input.reservationPublicIds,req.id]);
   if(reservations.length!==input.reservationPublicIds.length || reservations.some(x=>x.status!=='ACTIVE')) throw new HttpError(409,'RESERVATION_NOT_ACTIVE','Every selected reservation must be active and belong to this request.');
-  const [issue]=await c.execute("INSERT INTO blood_issues (public_id,issue_number,blood_request_id,organization_id,branch_id,status,authorized_by_user_id,authorized_at) VALUES (UUID(),CONCAT('ISS-',DATE_FORMAT(UTC_TIMESTAMP(3),'%Y%m%d%H%i%s'),'-',UPPER(SUBSTRING(REPLACE(UUID(),'-',''),1,8))),?,(SELECT id FROM organizations WHERE public_id=?),(SELECT id FROM blood_bank_branches WHERE public_id=?),'PREPARED',?,UTC_TIMESTAMP(3))",[req.id,orgId,branchId,actorId]);
+  const [issue]=await c.execute("INSERT INTO blood_issues (public_id,issue_number,blood_request_id,organization_id,branch_id,status,prepared_by_user_id,authorization_mode) VALUES (UUID(),CONCAT('ISS-',DATE_FORMAT(UTC_TIMESTAMP(3),'%Y%m%d%H%i%s'),'-',UPPER(SUBSTRING(REPLACE(UUID(),'-',''),1,8))),?,(SELECT id FROM organizations WHERE public_id=?),(SELECT id FROM blood_bank_branches WHERE public_id=?),'PREPARED',?,'CLINICAL')",[req.id,orgId,branchId,actorId]);
   for(const r of reservations) await c.execute("INSERT INTO issue_lines (blood_issue_id,blood_request_id,request_item_id,component_id,reservation_id,status) VALUES (?,?,?,?,?,'ALLOCATED')",[issue.insertId,req.id,r.request_item_id,r.component_id,r.id]);
   const [created]=await c.execute("SELECT public_id FROM blood_issues WHERE id=?",[issue.insertId]);
   return {publicId:created[0].public_id,status:'PREPARED',lineCount:reservations.length};
@@ -401,12 +404,28 @@ async function prepareIssue(orgId,branchId,actorId,input) {
 }
 async function authorizeIssue(orgId,branchId,actorId,publicId) {
  return tx(async c=>{
-  const [rows]=await c.execute("SELECT id,status,authorized_by_user_id AS preparer FROM blood_issues WHERE public_id=? AND organization_id=(SELECT id FROM organizations WHERE public_id=?) AND branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) FOR UPDATE",[publicId,orgId,branchId]);
+  const [rows]=await c.execute("SELECT id,status,prepared_by_user_id AS preparer FROM blood_issues WHERE public_id=? AND organization_id=(SELECT id FROM organizations WHERE public_id=?) AND branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) FOR UPDATE",[publicId,orgId,branchId]);
   const issue=rows[0];if(!issue)throw notFound('ISSUE_NOT_FOUND','Issue not found.');
   if(issue.status!=='PREPARED')throw new HttpError(409,'ISSUE_NOT_PREPARED','Only a prepared issue can be authorized.');
-  if(Number(issue.preparer)===Number(actorId))throw new HttpError(409,'ISSUE_DUAL_CONTROL_REQUIRED','Issue authorization must be performed by a different user.');
-  await c.execute("UPDATE blood_issues SET status='AUTHORIZED',authorized_by_user_id=?,authorized_at=UTC_TIMESTAMP(3) WHERE id=?",[actorId,issue.id]);
-  return {publicId,status:'AUTHORIZED'};
+  if(Number(issue.preparer)===Number(actorId))throw new HttpError(409,'ISSUE_DUAL_CONTROL_REQUIRED','Clinical issue authorization must be performed by a different authorized user.');
+  await c.execute("UPDATE blood_issues SET status='AUTHORIZED',authorization_mode='CLINICAL',authorized_by_user_id=?,authorized_at=UTC_TIMESTAMP(3) WHERE id=?",[actorId,issue.id]);
+  await c.execute("INSERT INTO audit_logs (public_id,actor_user_id,organization_id,action_code,resource_type,resource_public_id,result,metadata) VALUES (UUID(),?,(SELECT id FROM organizations WHERE public_id=?),'ISSUE_CLINICAL_AUTHORIZED','BLOOD_ISSUE',?,'SUCCESS',JSON_OBJECT('authorizationMode','CLINICAL'))",[actorId,orgId,publicId]);
+  return {publicId,status:'AUTHORIZED',authorizationMode:'CLINICAL',clinicalAuthorization:true};
+ });
+}
+async function authorizeIssueDemo(orgId,branchId,actorId,publicId) {
+ if(!env.demoSuperUserMode)throw new HttpError(403,'DEMO_ISSUE_AUTHORIZATION_DISABLED','Demo issue authorization is available only in Demo Super User mode.');
+ return tx(async c=>{
+  const [rows]=await c.execute("SELECT i.id,i.status,i.prepared_by_user_id AS preparer FROM blood_issues i WHERE i.public_id=? AND i.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND i.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) FOR UPDATE",[publicId,orgId,branchId]);
+  const issue=rows[0];if(!issue)throw notFound('ISSUE_NOT_FOUND','Issue not found.');
+  if(issue.status!=='PREPARED')throw new HttpError(409,'ISSUE_NOT_PREPARED','Only a prepared issue can receive demo authorization.');
+  const [roles]=await c.execute("SELECT 1 FROM user_role_assignments ura JOIN roles r ON r.id=ura.role_id WHERE ura.user_id=? AND ura.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND ura.revoked_at IS NULL AND r.is_active=TRUE AND r.code='BLOOD_BANK_SUPER_USER' AND (ura.branch_id IS NULL OR ura.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?)) LIMIT 1",[actorId,orgId,branchId]);
+  if(!roles[0])throw new HttpError(403,'DEMO_SUPER_USER_REQUIRED','Only the scoped Blood Bank Super User can authorize a demo issue.');
+  const [lines]=await c.execute("SELECT c.id,c.status,sr.status AS reservationStatus,rd.decision_mode AS releaseMode,bgv.verification_mode AS bloodGroupMode FROM issue_lines il JOIN components c ON c.id=il.component_id LEFT JOIN stock_reservations sr ON sr.id=il.reservation_id LEFT JOIN component_release_decisions rd ON rd.component_id=c.id AND rd.id=(SELECT MAX(rdx.id) FROM component_release_decisions rdx WHERE rdx.component_id=c.id) LEFT JOIN component_blood_group_verifications bgv ON bgv.component_id=c.id AND bgv.id=(SELECT MAX(bgx.id) FROM component_blood_group_verifications bgx WHERE bgx.component_id=c.id) WHERE il.blood_issue_id=? FOR UPDATE",[issue.id]);
+  if(!lines.length||lines.some(x=>x.status!=='RESERVED'||x.reservationStatus!=='ACTIVE'||x.releaseMode!=='DEMO'||x.bloodGroupMode!=='DEMO'))throw new HttpError(409,'DEMO_ISSUE_STOCK_REQUIRED','Every issue line must contain active reserved demo stock with demo release and demo blood-group entry.');
+  await c.execute("UPDATE blood_issues SET status='AUTHORIZED',authorization_mode='DEMO',authorized_by_user_id=?,authorized_at=UTC_TIMESTAMP(3) WHERE id=?",[actorId,issue.id]);
+  await c.execute("INSERT INTO audit_logs (public_id,actor_user_id,organization_id,action_code,resource_type,resource_public_id,result,metadata) VALUES (UUID(),?,(SELECT id FROM organizations WHERE public_id=?),'ISSUE_DEMO_AUTHORIZED','BLOOD_ISSUE',?,'SUCCESS',JSON_OBJECT('authorizationMode','DEMO','clinicalAuthorization',FALSE,'sameUserAsPreparer',?))",[actorId,orgId,publicId,Number(issue.preparer)===Number(actorId)]);
+  return {publicId,status:'AUTHORIZED',authorizationMode:'DEMO',clinicalAuthorization:false};
  });
 }
 async function recordIssue(orgId,branchId,actorId,publicId) {
@@ -414,6 +433,8 @@ async function recordIssue(orgId,branchId,actorId,publicId) {
   const [rows]=await c.execute("SELECT id,status FROM blood_issues WHERE public_id=? AND organization_id=(SELECT id FROM organizations WHERE public_id=?) AND branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) FOR UPDATE",[publicId,orgId,branchId]);
   const issue=rows[0];if(!issue)throw notFound('ISSUE_NOT_FOUND','Issue not found.');
   if(issue.status!=='AUTHORIZED')throw new HttpError(409,'ISSUE_NOT_AUTHORIZED','Only an authorized issue can be recorded.');
+  const [authMode]=await c.execute('SELECT authorization_mode AS mode FROM blood_issues WHERE id=?',[issue.id]);
+  if(authMode[0].mode==='DEMO'&&!env.demoSuperUserMode)throw new HttpError(409,'DEMO_ISSUE_NOT_CLINICAL','A demo-authorized issue cannot be recorded as a clinical issue.');
   const [lines]=await c.execute("SELECT il.id,il.component_id,il.request_item_id,il.reservation_id,c.status,sr.status AS reservationStatus FROM issue_lines il JOIN components c ON c.id=il.component_id LEFT JOIN stock_reservations sr ON sr.id=il.reservation_id WHERE il.blood_issue_id=? FOR UPDATE",[issue.id]);
   for(const line of lines){if(line.status!=='RESERVED' || !line.reservation_id || line.reservationStatus!=='ACTIVE')throw new HttpError(409,'ISSUE_COMPONENT_STATE_INVALID','Every issue line must reference a component with an active reservation.');}
   for(const line of lines){
@@ -425,7 +446,8 @@ async function recordIssue(orgId,branchId,actorId,publicId) {
   const [requestRef]=await c.execute("SELECT blood_request_id FROM blood_issues WHERE id=?",[issue.id]);
   await c.execute("UPDATE blood_requests SET status=CASE WHEN NOT EXISTS (SELECT 1 FROM blood_request_items i WHERE i.blood_request_id=? AND i.fulfilled_units<i.requested_units) THEN 'FULFILLED' ELSE 'PARTIALLY_FULFILLED' END WHERE id=?",[requestRef[0].blood_request_id,requestRef[0].blood_request_id]);
   await c.execute("UPDATE blood_issues SET status='ISSUED',issued_by_user_id=?,issued_at=UTC_TIMESTAMP(3) WHERE id=?",[actorId,issue.id]);
-  return {publicId,status:'ISSUED',lineCount:lines.length};
+  await c.execute("INSERT INTO audit_logs (public_id,actor_user_id,organization_id,action_code,resource_type,resource_public_id,result,metadata) VALUES (UUID(),?,(SELECT id FROM organizations WHERE public_id=?),'ISSUE_RECORDED','BLOOD_ISSUE',?,'SUCCESS',JSON_OBJECT('authorizationMode',(SELECT authorization_mode FROM blood_issues WHERE id=?),'clinicalAuthorization',?))",[actorId,orgId,publicId,issue.id,authMode[0].mode==='CLINICAL']);
+  return {publicId,status:'ISSUED',lineCount:lines.length,authorizationMode:authMode[0].mode};
  });
 }
 async function createDispatch(orgId,branchId,actorId,input) {
@@ -499,4 +521,4 @@ async function assignFulfilment(publicId,branchId,orgId,actorId) {
 async function listComponentTests(orgId,branchId,publicId) {
  const [rows]=await pool.execute("SELECT tr.public_id AS publicId,tr.test_code AS testCode,tr.result_code AS resultCode,tr.result_details AS details,tr.performed_at AS performedAt,tr.performed_by_user_id AS performedBy,tr.reviewed_by_user_id AS reviewedBy,reviewer.full_name AS reviewedByName,tr.reviewed_at AS reviewedAt,tr.review_decision AS reviewDecision,tr.review_mode AS reviewMode,tr.reviewed_by_role_code AS reviewedByRoleCode,tr.protocol_version AS protocolVersion FROM component_test_results tr JOIN components c ON c.id=tr.component_id LEFT JOIN users reviewer ON reviewer.id=tr.reviewed_by_user_id WHERE c.public_id=? AND c.organization_id=(SELECT id FROM organizations WHERE public_id=?) AND c.branch_id=(SELECT id FROM blood_bank_branches WHERE public_id=?) ORDER BY tr.performed_at",[publicId,orgId,branchId]);return rows;
 }
-module.exports = { createRequest,listOwnRequests,listHospitalRequests,listUnassignedRequests,listRequestQueue,getRequestItems,assignRequest,reviewAllocation,reviewAllocationDemo,assignFulfilment,reserveComponent,listInventory,listInventoryLocations,createLocation,moveComponent,listSamples,listEligibleLabUnits,listSampleTests,createSample,listTestCatalog,listCatalogueEntries,createCatalogueEntry,updateCatalogueEntry,submitCatalogueEntry,approveCatalogueEntry,retireCatalogueEntry,recordTest,reviewTest,listComponents,listComponentTests,listComponentProcessableUnits,createComponent,verifyComponentBloodGroupDemo,recordComponentTest,reviewComponentTest,releaseComponent,listIssues,prepareIssue,authorizeIssue,recordIssue,createDispatch,updateDispatch,confirmDelivery };
+module.exports = { createRequest,listOwnRequests,listHospitalRequests,listUnassignedRequests,listRequestQueue,getRequestItems,assignRequest,reviewAllocation,reviewAllocationDemo,assignFulfilment,reserveComponent,listInventory,listInventoryLocations,createLocation,moveComponent,listSamples,listEligibleLabUnits,listSampleTests,createSample,listTestCatalog,listCatalogueEntries,createCatalogueEntry,updateCatalogueEntry,submitCatalogueEntry,approveCatalogueEntry,retireCatalogueEntry,recordTest,reviewTest,listComponents,listComponentTests,listComponentProcessableUnits,createComponent,verifyComponentBloodGroupDemo,recordComponentTest,reviewComponentTest,releaseComponent,listIssueReservations,listIssues,prepareIssue,authorizeIssue,authorizeIssueDemo,recordIssue,createDispatch,updateDispatch,confirmDelivery };
