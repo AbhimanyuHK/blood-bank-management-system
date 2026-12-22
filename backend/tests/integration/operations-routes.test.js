@@ -38,4 +38,8 @@ describe('operations route authentication boundary',()=>{
   const response=await request(app).post('/api/v1/operations/dispatches/00000000-0000-4000-8000-000000000001/delivery').send({receivedByName:'Test Receiver',conditionCode:'RECEIVED_IN_GOOD_CONDITION'});
   expect(response.status).toBe(401);
  });
+ test('demo delivery confirmation requires an authenticated branch-scoped user',async()=>{
+  const response=await request(app).post('/api/v1/operations/dispatches/00000000-0000-4000-8000-000000000001/demo-delivery').send({receivedByName:'Demo Receiver',conditionCode:'RECEIVED_IN_GOOD_CONDITION'});
+  expect(response.status).toBe(401);
+ });
 });
