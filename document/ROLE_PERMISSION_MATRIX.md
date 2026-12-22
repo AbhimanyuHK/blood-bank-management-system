@@ -115,7 +115,7 @@ Legend: ✓ = baseline grant; D = conditional/delegated grant requiring explicit
 | Sample/test operations | — | D | — | — | D | ✓ | — | — | R | — | — | — | — | — | — |
 | Catalogue draft management | — | D | — | — | D | — | — | — | R | — | — | — | — | — | — |
 | Catalogue approval | — | — | — | — | D* | — | — | — | R | — | — | — | — | — | — |
-| Test review | — | ✓ | — | — | ✓ | — | — | — | R | — | — | — | — | — | — |
+| Test review | — | D | — | — | D | D | — | — | R | — | — | — | — | — | — |
 | Component release | — | — | — | — | D* | — | — | — | R | — | — | — | — | — | — |
 | Inventory/location | — | D | D | — | D | — | ✓ | D | R | — | — | — | — | — | — |
 | Reservation | — | D | D | — | D | — | ✓ | — | R | — | — | — | — | — | — |
@@ -131,7 +131,7 @@ Legend: ✓ = baseline grant; D = conditional/delegated grant requiring explicit
 
 *Component release must be granted only to personnel formally authorized under the blood bank's approved clinical governance. A role label alone does not establish clinical authority.
 
-*Catalogue authors cannot approve their own entries. Medical Officers and Blood Bank Super Users may independently review laboratory results. Super User reviews are explicitly labelled `SUPER USER APPROVED`; neither role may review a result they personally performed. Clinical governance must formally authorize this delegated review responsibility before production use.
+*Catalogue authors cannot approve their own entries. Medical Officers may independently review laboratory results. The Blood Bank Super User is additionally granted `laboratory.result.review` by migration V018 and may review on behalf; these decisions are explicitly labelled `SUPER USER APPROVED`. Neither role may review a result they personally performed. Clinical governance must formally authorize this delegated review responsibility before production use.
 
 ## 5. Separation-of-duty controls
 
