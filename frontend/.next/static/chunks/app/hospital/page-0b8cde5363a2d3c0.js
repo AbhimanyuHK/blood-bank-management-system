@@ -1,1 +1,0 @@
-(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[633],{4631:(e,s,t)=>{Promise.resolve().then(t.bind(t,8799))},8799:(e,s,t)=>{"use strict";t.r(s),t.d(s,{default:()=>u});var n=t(5155),r=t(2220);function u(){return(0,n.jsx)(r.A,{type:"hospital"})}r.A}},e=>{e.O(0,[220,441,255,358],()=>e(e.s=4631)),_N_E=e.O()}]);

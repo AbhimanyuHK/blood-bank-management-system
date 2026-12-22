@@ -6,3 +6,6 @@ coverage/
 *.log
 .DS_Store
 Thumbs.db
+
+# Next.js generated build output and caches
+frontend/.next/
